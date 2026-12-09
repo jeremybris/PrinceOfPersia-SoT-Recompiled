@@ -93,6 +93,7 @@ struct Settings {
     bool console_textures = false;         // 3D textures pick the detail level the console did at its own 480 lines
     uint32_t sharpening = 0;               // 0 to 100: contrast adaptive sharpening over the picture as shown
     bool smaa = false;                     // SMAA over the frame (edges smoothed after drawing, on top of or instead of MSAA)
+    bool async_shaders = true;             // [graphics] async_shaders: shaders and pipelines new mid-play are made in the background (D3D12)
     bool smooth_2d = true;                 // unfiltered 2D pictures (menus, HUD) upscaled bicubic past 1.2x the console's lines
     bool show_fps = false;                 // [display] show_fps: the frames per second in the screen's top right corner
     uint32_t msaa = 0;                     // anti-aliasing samples: 0 off, 2, 4 or 8

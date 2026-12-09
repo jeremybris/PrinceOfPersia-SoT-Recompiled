@@ -20,6 +20,8 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <condition_variable>
+#include <deque>
 #include <mutex>
 #include <thread>
 #include <atomic>
@@ -661,7 +663,8 @@ private:
     void BatchGeometry(const Assembled& a);
     void FlushBatch();
     // shaders by source hash: Compile returns the bytecode and sets hash
-    ID3DBlob* Compile(const std::string& src, const char* entry, const char* profile, uint64_t& hash);
+    ID3DBlob* Compile(const std::string& src, const char* entry, const char* profile, uint64_t& hash,
+                      bool async = false);
     // Blit's pipeline
     ID3D12PipelineState* EnsureBlitPipeline(DXGI_FORMAT rtv, bool over = false);
     ID3D12PipelineState* EnsureMaskedClearPipeline(DXGI_FORMAT rtv, uint32_t mask, uint32_t samples = 1);
@@ -805,6 +808,34 @@ private:
     std::unordered_set<uint64_t> warm_taken_;                              // asked for or made: not made again
     std::unordered_set<uint64_t> listed_;                                  // keys already in pipelines.bin
     FILE* pso_list_ = nullptr;
+    // [graphics] async_shaders: a shader or pipeline a 3D draw first needs mid-play is made on background threads,
+    // and the draws that need it are left out until it is there (a few frames) instead of the frame waiting for it
+    struct AsyncJob {
+        uint64_t hash = 0;
+        bool pso = false;
+        std::string src, entry, profile;  // a shader
+        PsoKey key;                       // a pipeline
+        ComPtr<ID3DBlob> vs, ps;
+    };
+    struct AsyncDone {
+        uint64_t hash = 0;
+        bool pso = false;
+        PsoKey key;
+        ComPtr<ID3DBlob> code;
+        ComPtr<ID3D12PipelineState> state;
+    };
+    void QueueAsync(AsyncJob job);
+    void AsyncWorker();
+    void DrainAsync();  // the draw thread takes over what the workers finished
+    std::mutex async_mu_;
+    std::condition_variable async_cv_;
+    std::deque<AsyncJob> async_jobs_;
+    std::vector<AsyncDone> async_done_;
+    std::atomic<uint32_t> async_ready_{0};
+    bool async_stop_ = false;
+    std::vector<std::thread> async_pool_;
+    std::unordered_set<uint64_t> async_shaders_, async_psos_;  // being made (the draw thread's)
+    bool draw_async_ = false;                                  // the draw being set up may wait for its shaders
     std::unordered_map<uint64_t, uint32_t> samplers_;
     uint32_t smp_used_ = 0;
     std::unordered_map<uint64_t, Target> targets_;
@@ -2374,11 +2405,100 @@ ComPtr<ID3DBlob> ReadCachedShader(uint64_t hash) {
     return code;
 }
 
-ID3DBlob* D3D12Backend::Compile(const std::string& src, const char* entry, const char* profile, uint64_t& hash) {
+uint32_t FillInputLayout(const PsoKey& k, D3D12_INPUT_ELEMENT_DESC el[16]);
+
+void D3D12Backend::QueueAsync(AsyncJob job) {
+    {
+        std::lock_guard<std::mutex> lock(async_mu_);
+        async_jobs_.push_back(std::move(job));
+    }
+    if (async_pool_.empty()) {
+        unsigned n = std::clamp(std::thread::hardware_concurrency() / 2, 1u, 3u);
+        for (unsigned i = 0; i < n; i++) async_pool_.emplace_back([this] { AsyncWorker(); });
+        LOGR("d3d12: shaders and pipelines new mid-play are made on %u background thread%s; draws wait for them", n,
+             n == 1 ? "" : "s");
+    }
+    async_cv_.notify_one();
+}
+
+void D3D12Backend::AsyncWorker() {
+    for (;;) {
+        AsyncJob j;
+        {
+            std::unique_lock<std::mutex> lock(async_mu_);
+            async_cv_.wait(lock, [this] { return async_stop_ || !async_jobs_.empty(); });
+            if (async_stop_) return;
+            j = std::move(async_jobs_.front());
+            async_jobs_.pop_front();
+        }
+        AsyncDone d;
+        d.hash = j.hash;
+        d.pso = j.pso;
+        d.key = j.key;
+        if (j.pso) {
+            D3D12_INPUT_ELEMENT_DESC el[16];
+            uint32_t n = FillInputLayout(j.key, el);
+            D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
+            desc.InputLayout = {el, n};
+            FillPipelineDesc(j.key, j.vs.Get(), j.ps.Get(), desc);
+            if (FAILED(dev_->CreateGraphicsPipelineState(&desc, IID_PPV_ARGS(&d.state))))
+                LOGE("d3d12: pipeline creation failed");
+        } else {
+            ComPtr<ID3DBlob> err;
+            if (FAILED(D3DCompile(j.src.data(), j.src.size(), nullptr, nullptr, nullptr, j.entry.c_str(),
+                                  j.profile.c_str(), D3DCOMPILE_OPTIMIZATION_LEVEL1, 0, &d.code, &err))) {
+                LOGE("d3d12: %s compile failed: %s", j.profile.c_str(),
+                     err ? static_cast<const char*>(err->GetBufferPointer()) : "?");
+                d.code = nullptr;
+            } else {
+                WriteCachedShader(j.hash, d.code->GetBufferPointer(), d.code->GetBufferSize());
+            }
+        }
+        std::lock_guard<std::mutex> lock(async_mu_);
+        async_done_.push_back(std::move(d));
+        async_ready_++;
+    }
+}
+
+void D3D12Backend::DrainAsync() {
+    if (!async_ready_.load(std::memory_order_relaxed)) return;
+    std::vector<AsyncDone> done;
+    {
+        std::lock_guard<std::mutex> lock(async_mu_);
+        done.swap(async_done_);
+        async_ready_ = 0;
+    }
+    unsigned shaders = 0, pipelines = 0;
+    for (AsyncDone& d : done) {
+        if (!d.pso) {
+            async_shaders_.erase(d.hash);
+            auto& b = blobs_[d.hash];  // (a draw that could not wait may have compiled it meanwhile)
+            if (!b) b = d.code;
+            shaders++;
+            continue;
+        }
+        async_psos_.erase(d.hash);
+        pipelines++;
+        if (psos_.count(d.hash)) continue;
+        psos_[d.hash] = d.state;
+        if (d.state && pso_list_ && listed_.size() < 50000 && listed_.insert(d.hash).second) {
+            std::fwrite(&d.key, sizeof(d.key), 1, pso_list_);
+            std::fflush(pso_list_);
+        }
+    }
+    static unsigned lines = 0;
+    if (lines < 200 && ++lines)
+        LOGR("d3d12: made in the background: %u shader%s, %u pipeline%s", shaders, shaders == 1 ? "" : "s", pipelines,
+             pipelines == 1 ? "" : "s");
+}
+
+ID3DBlob* D3D12Backend::Compile(const std::string& src, const char* entry, const char* profile, uint64_t& hash,
+                                bool async) {
     // one source can hold several entry points
     hash = ShaderHash(src, entry, profile);
     auto it = blobs_.find(hash);
-    if (it != blobs_.end()) return it->second.Get();
+    // (an empty entry of one being made in the background: a draw that can't wait compiles it here)
+    if (it != blobs_.end() && (it->second || async || !async_shaders_.count(hash))) return it->second.Get();
     RecordShader(src, entry, profile, hash);
     // compiled once and kept in the shader cache (shadercache\ beside the exe, or --shader-cache): a shader the game
     // first uses mid-play (a cutscene ending, a new effect) does not stall the frame on D3DCompile again in later runs
@@ -2386,6 +2506,17 @@ ID3DBlob* D3D12Backend::Compile(const std::string& src, const char* entry, const
     if (code) {
         blobs_[hash] = code;
         return code.Get();
+    }
+    if (async) {
+        if (async_shaders_.insert(hash).second) {
+            AsyncJob j;
+            j.hash = hash;
+            j.src = src;
+            j.entry = entry;
+            j.profile = profile;
+            QueueAsync(std::move(j));
+        }
+        return nullptr;
     }
     ComPtr<ID3DBlob> err;
     PerfScope perf_compile{g_perf.compile};
@@ -2641,6 +2772,18 @@ ID3D12PipelineState* D3D12Backend::EnsurePipeline(const PsoKey& k, ID3DBlob* vs,
         }
         warm_taken_.insert(h);
     }
+    if (draw_async_) {
+        if (async_psos_.insert(h).second) {
+            AsyncJob j;
+            j.hash = h;
+            j.pso = true;
+            j.key = k;
+            j.vs = vs;
+            j.ps = ps;
+            QueueAsync(std::move(j));
+        }
+        return nullptr;
+    }
     D3D12_INPUT_ELEMENT_DESC el[16];
     uint32_t n = FillInputLayout(k, el);
     D3D12_GRAPHICS_PIPELINE_STATE_DESC d{};
@@ -2790,6 +2933,12 @@ void D3D12Backend::WarmUp(std::vector<PsoKey> keys) {
 D3D12Backend::~D3D12Backend() {
     warm_stop_ = true;
     if (warm_.joinable()) warm_.join();
+    {
+        std::lock_guard<std::mutex> lock(async_mu_);
+        async_stop_ = true;
+    }
+    async_cv_.notify_all();
+    for (auto& t : async_pool_) t.join();
     // frame generation and its swap chain go first, the GPU idle
     // (review: FSR's presents waited for, the frame-generation context destroyed, then the game's own references to
     // FSR's swap chain released before FSR's swap chain context goes, as AMD's samples do)
@@ -3359,7 +3508,7 @@ void D3D12Backend::EnsureVertexShader(const State& s, const Assembled& a, DrawSh
     std::string src = VertexHlsl(s, a, sh);
     if (sh.quad) src = QuadHlsl(std::move(src));
     if (mk) src = MotionHlsl(std::move(src), mk);
-    sh.vs_code = Compile(src, "main", "vs_5_0", sh.vh);
+    sh.vs_code = Compile(src, "main", "vs_5_0", sh.vh, draw_async_);
     shader_src_[sh.vkey] = sh.vh;
 }
 
@@ -3427,7 +3576,7 @@ void D3D12Backend::EnsurePixelShader(const PixelKey& pk, DrawShaders& sh, bool m
         sh.ph = pit->second;
         return;
     }
-    sh.ps_code = Compile(motion ? MotionPixelHlsl(PixelHlsl(pk)) : PixelHlsl(pk), "main", "ps_5_0", sh.ph);
+    sh.ps_code = Compile(motion ? MotionPixelHlsl(PixelHlsl(pk)) : PixelHlsl(pk), "main", "ps_5_0", sh.ph, draw_async_);
     shader_src_[sh.pkey ^ kPixelKeySalt] = sh.ph;
 }
 
@@ -4103,6 +4252,10 @@ void D3D12Backend::Draw(const State& s, uint32_t prim, uint32_t start, uint32_t 
     g_perf.d_targets += std::chrono::duration<double, std::milli>(t1 - t0).count();
     // vertex shader; drawn for an upscaler, the motion variant: still and unjittered for 2D in screen space
     DrawShaders sh;
+    // 3D draws wait for a shader or pipeline being made in the background; 2D ones (full screen passes, the HUD,
+    // menus) never do: a frame without one of those is a wrong frame
+    DrainAsync();
+    draw_async_ = app::Get().async_shaders && !a.pretransformed;
     static_cast<ShaderChoice&>(sh) = ClassifyShaders(s, a, count);
     if (sh.prog) EnsureProgramHash(s);
     sh.vkey = VertexKey(s, a, sh);

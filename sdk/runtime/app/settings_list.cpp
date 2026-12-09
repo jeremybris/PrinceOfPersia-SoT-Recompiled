@@ -105,6 +105,11 @@ std::vector<cfg::Desc> SettingsList() {
          "Menu pictures, icons and text that the game draws unfiltered are upscaled smoothly instead of turning into "
          "blocks at higher render resolutions. Off: as the game draws them.",
          &s.smooth_2d},
+        {"graphics", "async_shaders", Type::Bool, "Background shader compiling",
+         "A shader the game needs for the first time is made in the background instead of freezing the picture while "
+         "it is made. What it draws appears a few frames late, that one time. Off: the game waits for each shader, "
+         "which can stutter the first time something new is shown. Direct3D 12 renderer only.",
+         &s.async_shaders},
         {"graphics", "colour_look", Type::Choice, "Colour look",
          "Original: the game's own colours.\nFilm: richer contrast, cool shadows and warm highlights.\nVivid: stronger "
          "colour.\nDark fantasy: cooler and moodier, with less colour.\nWhile playing, ] switches between them.",
