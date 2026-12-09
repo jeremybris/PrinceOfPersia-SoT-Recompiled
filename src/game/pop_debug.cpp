@@ -14,7 +14,9 @@
 #include "core/input.h"
 #include "core/log.h"
 #include "gpu/backend.h"
+#include "gpu/texture.h"
 #include "kernel/kernel.h"
+#include "xdk/d3d8.h"
 
 #include <dbghelp.h>
 #pragma comment(lib, "dbghelp.lib")
@@ -147,7 +149,39 @@ void DebugPad(int port, input::Pad& pad) {
         }
 }
 
+// POPSOT_DRAWS=<seconds>: one frame's draws that long after the first frame, runs of like draws on one line each:
+// the target and its size, the viewport, the first texture and its size, and the blend
+static int g_draws_state = 0;  // 0 waiting, 1 logging, 2 done
+static void LogDraw(const gpu::State& s) {
+    if (g_draws_state != 1) return;
+    static uint32_t last[12], run = 0;
+    uint32_t w = 0, h = 0;
+    gpu::SurfaceSize(s.rt, w, h);
+    gpu::TextureDesc td{};
+    bool tex = s.textures[0] && gpu::Describe(s.textures[0], td);
+    uint32_t now[12] = {s.rt.data, w, h, uint32_t(s.viewport.w), uint32_t(s.viewport.h), tex ? td.data : 0, tex ? td.width : 0,
+                        tex ? td.height : 0, s.simple[0x304 / 4], s.simple[0x344 / 4], s.simple[0x348 / 4], s.vs_handle & 1};
+    if (!std::memcmp(now, last, sizeof(now))) { run++; return; }
+    if (run) LOGR("draws:   (and %u more like it)", run);
+    run = 0;
+    std::memcpy(last, now, sizeof(now));
+    LOGR("draws: target %08X %ux%u viewport %ux%u | tex0 %08X %ux%u | blend %u src %X dst %X | program %u", now[0], w, h,
+         now[3], now[4], now[5], now[6], now[7], now[8], now[9], now[10], now[11]);
+}
+
 void DebugFrame() {
+    if (static const char* at = std::getenv("POPSOT_DRAWS"); at) {
+        static const std::chrono::steady_clock::time_point first = std::chrono::steady_clock::now();
+        if (g_draws_state == 1) {
+            g_draws_state = 2;
+            LOGR("draws: end of the frame");
+        } else if (g_draws_state == 0 &&
+                   std::chrono::duration<float>(std::chrono::steady_clock::now() - first).count() >= std::strtof(at, nullptr)) {
+            g_draws_state = 1;
+            d3d::g_guest_draw = LogDraw;
+            LOGR("draws: one frame");
+        }
+    }
     static const char* shots = std::getenv("POPSOT_SHOT");
     if (shots) {
         static const std::chrono::steady_clock::time_point first = std::chrono::steady_clock::now();

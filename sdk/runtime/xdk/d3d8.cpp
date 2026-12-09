@@ -1590,6 +1590,7 @@ int g_replaying = 0;
 uint32_t g_va_addr[16] = {}, g_va_fmt[16] = {};
 bool g_va_replay = false;
 void (*g_guest_draw)(const gpu::State& s) = nullptr;  // d3d8.h
+bool (*g_guest_skip_draw)(const gpu::State& s) = nullptr;
 }  // namespace d3d
 uint64_t g_last_draw_gen = ~0ull;
 // testing (XBE_HIDE_DRAWS="B00625D1,830E9380"): draws whose vertex shader handle or first texture is in the list
@@ -1717,6 +1718,7 @@ void BackendDraw(uint32_t prim, uint32_t start, uint32_t count, const uint8_t* i
     }
     if (gpu::g_trace_targets_until.load(std::memory_order_relaxed) && trace::On()) trace::Draw(g_state);
     if (d3d::g_guest_draw) d3d::g_guest_draw(g_state);
+    if (d3d::g_guest_skip_draw && d3d::g_guest_skip_draw(g_state)) return;
     core::t_draw_thread = true;  // both ways: the threaded renderer sends only draw data while the count stands still
     if (RenderThread()) {
         g_backend->Draw(g_state, prim, start, count, indices);
