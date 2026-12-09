@@ -1,0 +1,69 @@
+# Prince of Persia: The Sands of Time (Xbox) - static recompilation
+
+Work in progress native Windows port of the original Xbox release (USA, title 5553001D), made with
+[XboxXBE-Recomp](https://github.com/TGP482/XboxXBE-Recomp) by TGP482. The SDK in `sdk/` is the copy from
+[Athelas](https://github.com/Shagg88/Athelas) (MIT), which adds XDK 5558 support. XDK symbols come from the SDK's
+signatures and [XbSymbolDatabase](https://github.com/Cxbx-Reloaded/XbSymbolDatabase).
+
+No game files are in this project. `assets/`, `generated/` and `analysis/` are made from your own disc and are ignored
+by git.
+
+## Status
+
+![title screen](docs/title-screen.png)
+
+- Boots, loads `prince.bf`, the sound banks and 400+ vertex shaders, plays the opening movies and reaches the
+  title screen and the profile menu at full speed.
+- Movies are shown: each `D3DDevice_UpdateOverlay` presents the game's YUY2 overlay surface as the frame.
+- Full-screen passes (bloom, blur) draw right: immediate-mode `XYZRHW` quads are placed in pixels and keep the
+  diffuse colour set before the primitive.
+- Scenery draws: the game binds static meshes with `SetVertexShaderInputDirect`, which pushes the vertex array
+  addresses and formats itself (methods 0x1720 and 0x1760). The runtime reads those and draws from them instead
+  of the streams (`DirectInput` in `sdk/runtime/xdk/d3d8.cpp`). Without it only leaves showed, over the game's
+  red clear colour. A recorded draw also keeps its own copy of its index list now.
+- Recorded push buffers work: the D3D calls made between `BeginPushBuffer` and `EndPushBuffer` (material states,
+  mesh draws) are kept and made again by each `RunPushBuffer`. What only the buffer's bytes would carry (fixups,
+  dirty-state flushes of functions the runtime does not replace) is approximated.
+- The three start-up movies (`ubisoft.int`, `bink.int`, `intro.int`) are skipped (`src/game/hooks.cpp`); set
+  `POPSOT_INTROS=1` in the environment to play them. Other movies play as usual.
+- Recomp settings menu: F10, or Back + Start on a controller, opens it over the game anywhere (a note says so for
+  the first seconds of each run). Its Picture page has display mode, resolution and widescreen (these three at
+  the next start; HDR too, `[graphics] hdr`, for a screen with Windows HDR on, with sliders for paper white,
+   `hdr_paper_white`, 80 to 500 nits, and peak brightness, `hdr_peak`, 0 the screen's own, both at once) and V-Sync, a frame rate cap (Off, 30 to 240 fps; `[display] fps_cap`. On the console the game draws 30 frames a second
+   and steps its world by a fixed 1/30 s each; here the step is the time the last frame took, hook `sub_000DB740`
+   in `src/game/hooks.cpp`, so it plays at the right speed at any rate), render resolution, anti-aliasing, upscaling and the rest at once. Widescreen sets the
+  console's widescreen flag, which the game honours itself: the 3D view is wider, its 2D (logo, menus, HUD) is
+  stretched as on a widescreen TV. The game's own main menu has a "Quit Game" row and its pause menu a "Quit to Desktop" row
+   (below its own Quit, which goes to the main menu); both close the game at once, without asking. Test runs can
+   press controller buttons and take screenshots with the window in the background: `POPSOT_PAD` and `POPSOT_SHOT`
+   in `src/game/pop_debug.cpp`. The game's own Options list has a fifth row, "Recomp", that opens
+  this menu (`src/game/pop_menu.cpp`: a copy of the Controller row, linked into the list's up and down order).
+  It is added to the Options list reached from the main menu; the pause menu's Options in a level is untested.
+- Xbox Live is answered as "no accounts".
+- 81 XDK functions are not located (`tools/make_config.py` lists them); most are not linked into the game.
+- Not tried yet: creating a profile, gameplay, saves, sound quality, the two bonus games (`POP1`, `POP2`).
+
+These three fixes are in the runtime copy under `sdk/` (`runtime/xdk/d3d8.cpp`, `runtime/xdk/hle.h`,
+`runtime/gpu/vertex.cpp`), not in the game's hook files.
+
+## Notes for the port
+
+- The disc holds three games: `default.xbe` (this port), `POP1/default.xbe` and `POP2/default.xbe`.
+- The libraries are XDK 5558, but D3D8 (1.0.5558.4) lays its device out as 5849 does. `config/manual.toml` has the
+  evidence; `tools/make_config.py` writes `xdk = 5849` for the layout.
+- The game is the Jade engine: one archive (`prince.bf`), movies as Bink (`VIDEO/*.int`).
+
+## Building
+
+Needs Visual Studio 2022 Build Tools (C++), LLVM clang, CMake, Ninja, Python 3 with `capstone`.
+
+1. Extract the disc: `python tools/xiso.py <image.iso> extract assets`
+2. Scan symbols into `analysis/` (see the header of `tools/make_config.py`), then `python tools/make_config.py`
+   writes `config/game.toml`.
+3. `tools\env.bat cmake --preset release` then `tools\env.bat cmake --build out\build\release`.
+
+Windows' 260 character path limit breaks the dependency downloads in a deep folder: keep the project, or at least the
+build folder (`-B <short path>`), near the drive root.
+
+`tools/run.ps1` runs a timed boot test and prints the log. `src/game/hooks.cpp` has a `TRACE_FUNC` macro for tracing a
+guest function, and reports the caller when the game falls into its "damaged disc" screen.

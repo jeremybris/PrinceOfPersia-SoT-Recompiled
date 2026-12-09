@@ -1,0 +1,125 @@
+﻿// Hooks for default.xbe (Prince of Persia: The Sands of Time). A strong definition replaces the recompiled function
+// at that address; __imp__sub_XXXXXXXX reaches the original. Host versions of XDK calls are in pop_d3d.cpp.
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
+#include <initializer_list>
+
+#include "core/log.h"
+#include "kernel/kernel.h"
+#include "kernel/memory.h"
+#include "xdk/hle.h"
+
+using kernel::R32;
+
+// Bring-up tracing: TRACE_FUNC(0033ACA3) logs that function's first stack arguments and its result (eax).
+#define TRACE_FUNC(addr)                                                                \
+    X86_EXTERN_FUNC(__imp__sub_##addr);                                                 \
+    X86_FUNC(sub_##addr) {                                                              \
+        uint32_t a0 = R32(ctx.esp + 4), a1 = R32(ctx.esp + 8), a2 = R32(ctx.esp + 12);  \
+        __imp__sub_##addr(ctx, base);                                                   \
+        LOGR("trace: sub_" #addr "(%08X, %08X, %08X) = %08X", a0, a1, a2, ctx.eax);     \
+    }
+
+// The "disc is dirty or damaged" screen: loads the DamagedDisc section, draws its message and never returns.
+// 17 places in the game jump here when a file or start-up operation fails. Report who did, from the guest stack,
+// before it hangs.
+X86_EXTERN_FUNC(__imp__sub_000CB410);
+X86_FUNC(sub_000CB410) {
+    LOGR("game: damaged disc screen entered, esp %08X; code addresses on the stack:", ctx.esp);
+    for (uint32_t i = 0; i < 96; i++) {
+        uint32_t v = R32(ctx.esp + i * 4);
+        if (v >= 0x11000 && v < 0x369D18) LOGR("  [esp+%03X] %08X", i * 4, v);
+    }
+    logx::Flush();
+    __imp__sub_000CB410(ctx, base);
+}
+
+// XAPI start-up 0x337BF2 asks the DVD drive for its Xbox security page (five SCSI MODE SENSE requests through
+// NtDeviceIoControlFile 0x4D014) because the certificate allows the game on a DVD only. There is no drive here, so
+// the check failed, start-up asked for the dashboard and returned before mapping T: and U: (the save drives); the
+// game then divided by U:'s cluster size of 0 when Start was pressed on the title screen. The check passes instead.
+X86_FUNC(sub_00337A18) {
+    (void)base;
+    LOG_FIRST(1, "pop: disc drive check answered by the host");
+    ::kernel::Return(ctx, 0, 0);
+}
+
+// ---- the game's time step follows the real frame time
+// sub_000DB740 runs once a frame and sets the engine's time step (0x470d70 and 0x470d74, seconds; 0x7654e0,
+// microseconds) and adds it to its clock (0x758c80). The step is not measured: it is 1 / (the float at 0x7654a4, the
+// screen's 60, halved), so 1/30 s whatever the frame took, and the game ran as many times faster as the PC drew more
+// than 30 frames a second. Here that float is set before each call so the step is the time the last frame took:
+// a whole number of frames a second (all the game's code can express), the rounding carried to the next frame.
+// Paused or fast forward: the guest clock, so the game follows. POPSOT_FIXED_STEP=1 leaves the console's step.
+X86_EXTERN_FUNC(__imp__sub_000DB740);
+X86_FUNC(sub_000DB740) {
+    static const bool fixed = std::getenv("POPSOT_FIXED_STEP") != nullptr;
+    if (!fixed) {
+        static int64_t last = 0;
+        static double smooth = 1.0 / 30, carry = 0;
+        const int64_t now = ::kernel::GuestNs();
+        double took = last ? double(now - last) * 1e-9 : 1.0 / 30;
+        last = now;
+        took = std::min(std::max(took, 1.0 / 1000), 1.0 / 15);  // a slow frame slows the game, as on the console
+        // the measured time wobbles by a fraction of a millisecond around the screen's steady frames: smoothed, or the
+        // motion would wobble with it; a real change of rate is taken at once
+        if (std::fabs(took - smooth) > smooth * 0.4) smooth = took;
+        else smooth += (took - smooth) * 0.1;
+        const double want = smooth + carry * 0.05;
+        const double rate = std::min(std::max(std::round(1.0 / want), 15.0), 1000.0);
+        carry = std::min(std::max(carry + took - 1.0 / rate, -0.1), 0.1);
+        const float twice = float(rate * 2);
+        std::memcpy(::kernel::HostPtr(0x7654a4), &twice, 4);
+        LOG_FIRST(1, "pop: the game's time step follows the frame time (first: 1/%.0f s)", rate);
+    }
+    __imp__sub_000DB740(ctx, base);
+}
+
+// ---- start-up movies skipped
+// sub_0002F540 runs once a frame while a movie plays (0x758538: playing, 0x758550: its name, 0x758548: may be skipped,
+// 0x758594: the time it began, 0x758c80: now). After a short wait it asks sub_000DC5A0 (button in ecx, pad in edx)
+// whether A or Start was pressed and then ends the movie. For the three movies shown before the title screen (the
+// publisher's logo, the Bink logo and the intro) the answer is yes at once, as if Start had been pressed.
+// POPSOT_INTROS=1 in the environment plays them as the console does.
+static thread_local bool t_skip_movie = false;
+
+X86_EXTERN_FUNC(__imp__sub_000DC5A0);
+X86_FUNC(sub_000DC5A0) {
+    if (t_skip_movie) {
+        ::kernel::Return(ctx, 1, 0);
+        return;
+    }
+    __imp__sub_000DC5A0(ctx, base);
+}
+
+static bool IntroMovie() {
+    static const bool keep = [] {
+        const char* e = std::getenv("POPSOT_INTROS");
+        return e && *e && *e != '0';
+    }();
+    if (keep || !R32(0x758538)) return false;
+    char name[16] = {};
+    std::memcpy(name, ::kernel::HostPtr(0x758550), sizeof(name) - 1);
+    for (char& c : name) c = char(std::tolower(static_cast<unsigned char>(c)));
+    for (const char* intro : {"ubisoft", "bink", "intro"}) {
+        size_t n = std::strlen(intro);
+        if (!std::strncmp(name, intro, n) && (name[n] == 0 || name[n] == '.')) return true;
+    }
+    return false;
+}
+
+X86_EXTERN_FUNC(__imp__sub_0002F540);
+X86_FUNC(sub_0002F540) {
+    if (IntroMovie()) {
+        LOG_FIRST(3, "pop: start-up movie %s skipped", static_cast<const char*>(::kernel::HostPtr(0x758550)));
+        float began = -1000.0f;  // long ago: the wait before a movie may be skipped is over
+        std::memcpy(::kernel::HostPtr(0x758594), &began, 4);
+        t_skip_movie = true;
+    }
+    __imp__sub_0002F540(ctx, base);
+    t_skip_movie = false;
+}

@@ -1,0 +1,15 @@
+# Addresses proven by hand for Prince of Persia: The Sands of Time (5553001D, XDK 5558); applied over the signature
+# scans and XbSymbolDatabase by tools/make_config.py.
+#
+# The title's D3D8 is 1.0.5558.4 but its CDevice is laid out as in 5849, not as in the 5558 of The Return of the King:
+# the D3D section reads Transforms at +0xC60, Textures at +0xF88, RenderTarget at +0x1A04, SwapCount at +0x2478 and
+# Direct3D_CreateDevice clears 0x928 dwords (0x24A0 bytes). make_config.py therefore writes xdk = 5849 for the layout.
+[data]
+D3D_Streams   = 0x37DAF0  # D3D_Device 0x37B650 + 0x24A0; 0x371541 clears 0x30 dwords of it, 0x3751A8 reads [stream * 12]
+D3D_IndexData = 0x37B1A4  # D3D_DirtyFlags - 4 as in 5849; nothing in the image reads it (no D3DDevice_SetIndices linked)
+[symbols]
+D3DDevice_BeginPush = 0x36FF30  # XbSymbolDatabase D3DDevice_BeginPush_4
+D3DDevice_BeginPushBuffer = 0x376E00  # XbSymbolDatabase; (push buffer), the game's 0xD6F12 records into the one it creates
+D3DDevice_EndPushBuffer = 0x376E70  # XbSymbolDatabase
+D3DDevice_UpdateOverlay = 0x378E90  # XbSymbolDatabase; (surface, src rect, dst rect, colour key on, colour key)
+XOnlineGetUsers = 0x37DE56  # XONLINE thunk; UIX start-up 0x33ACA3 calls it with (users, count)

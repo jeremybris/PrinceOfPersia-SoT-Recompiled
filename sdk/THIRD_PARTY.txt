@@ -1,0 +1,251 @@
+Third party software in the executables built with this SDK
+
+toml++ v3.4.0 (https://github.com/marzer/tomlplusplus)
+
+MIT License
+
+Copyright (c) Mark Gillard <mark.gillard@outlook.com.au>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
+Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+
+Dear ImGui v1.93.0 (https://github.com/ocornut/imgui)
+
+The MIT License (MIT)
+
+Copyright (c) 2014-2026 Omar Cornut
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+SDL 3.4.20 (https://github.com/libsdl-org/SDL)
+
+Copyright (C) 1997-2026 Sam Lantinga <slouken@libsdl.org>
+
+This software is provided 'as-is', without any express or implied
+warranty.  In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not
+   claim that you wrote the original software. If you use this software
+   in a product, an acknowledgment in the product documentation would be
+   appreciated but is not required.
+2. Altered source versions must be plainly marked as such, and must not be
+   misrepresented as being the original software.
+3. This notice may not be removed or altered from any source distribution.
+
+
+stb_image v2.30 and stb_image_write v1.16 (https://github.com/nothings/stb, commit 2c980bb5), texture pack PNG files
+
+MIT License
+
+Copyright (c) 2017 Sean Barrett
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
+Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+
+Uncial Antiqua, Cinzel Decorative, IM Fell English and EB Garamond (digits), the in-game menu's fonts
+(runtime/app/menu_fonts.h): SIL Open Font License, Version 1.1. Copyright (c) 2011 Astigmatic (Uncial Antiqua);
+(c) 2012 Natanael Gama, with Reserved Font Name 'Cinzel' (Cinzel Decorative); (c) 2010 Igino Marini (IM Fell English);
+(c) 2017 The EB Garamond Project Authors (EB Garamond). The license texts are in the release's licenses folder.
+
+
+Liberation Sans Regular 2.1.5 (https://github.com/liberationfonts/liberation-fonts), the in-game menu's fallback
+font and the notes over the game (runtime/app/overlay_font.h)
+
+Digitized data copyright (c) 2010 Google Corporation with Reserved Font Arimo, Tinos and Cousine.
+Copyright (c) 2012 Red Hat, Inc. with Reserved Font Name Liberation.
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1. The license text is at
+https://openfontlicense.org and in the release's licenses folder (LiberationSans-OFL.txt).
+
+
+AMD FidelityFX / FSR SDK 2.4 API headers (https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK), the FSR
+upscaler's interface (third_party/ffx)
+
+Copyright (C) 2026 Advanced Micro Devices, Inc. MIT licence, as written at the top of each header. The FSR DLLs
+themselves (amd_fidelityfx_loader_dx12.dll, amd_fidelityfx_upscaler_dx12.dll, amd_fidelityfx_framegeneration_dx12.dll) are not in this repository; the
+release ships them under AMD's own licence (licenses\AMD-FSR-LICENSE.md).
+
+
+NVIDIA Streamline 2.14.16 headers (https://github.com/NVIDIA-RTX/Streamline), the DLSS interface
+(third_party/streamline)
+
+Copyright (c) 2022-2025 NVIDIA CORPORATION. MIT licence, as written at the top of each header and in
+third_party/streamline/LICENSE.txt. sl_security.h: its <softpub.h> include is written in lower case for MinGW.
+The Streamline and DLSS DLLs (sl.interposer.dll, sl.common.dll, sl.dlss.dll, sl.dlss_g.dll, sl.reflex.dll, sl.pcl.dll,
+nvngx_dlss.dll, nvngx_dlssg.dll) are not in this repository; the release ships them under NVIDIA's own terms
+(licenses\NVIDIA-DLSS-LICENSE.txt, licenses\NVIDIA-Streamline-LICENSE.txt).
+
+
+Intel XeSS SDK 3.0.2 headers (https://github.com/intel/xess), the XeSS upscaler's, XeSS frame generation's and XeLL's
+interface (third_party/xess)
+
+Copyright (C) 2025 Intel Corporation. Intel Simplified Software License (third_party/xess/LICENSE.txt). MinGW builds
+declare ID3D12PipelineLibrary themselves before including them (gpu/upscale.cpp). The DLLs (libxess.dll,
+libxess_fg.dll, libxell.dll) are not in this repository; the release ships them unmodified under the same licence
+(licenses\INTEL-XeSS-LICENSE.txt).
+
+
+glslang 16.6.0 (https://github.com/KhronosGroup/glslang), the Vulkan renderer's shader compiler (runtime/gpu/spirv.cpp)
+
+Copyright (c) 2015-2025 The Khronos Group Inc. and others: BSD-3-Clause, BSD-2-Clause, MIT and Apache 2.0 parts. The
+full text is in the release's licenses folder (glslang-LICENSE.txt).
+
+
+Vulkan Memory Allocator 3.5.0 (https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator), the Vulkan
+renderer's image memory (third_party/vma, runtime/gpu/vk_mem.cpp)
+
+Copyright (c) 2017-2025 Advanced Micro Devices, Inc. MIT (third_party/vma/LICENSE.txt; in the release's licenses
+folder as VulkanMemoryAllocator-LICENSE.txt).
+
+
+SPIRV-Tools (https://github.com/KhronosGroup/SPIRV-Tools, commit ef96ed76) and SPIRV-Headers
+(https://github.com/KhronosGroup/SPIRV-Headers, commit 49654312), the Vulkan renderer's shader legaliser
+(runtime/gpu/spirv.cpp)
+
+Copyright (c) 2015-2025 The Khronos Group Inc., Google LLC and others. SPIRV-Tools: Apache-2.0; SPIRV-Headers: MIT
+style. In the release's licenses folder (SPIRV-Tools-LICENSE.txt, SPIRV-Headers-LICENSE.txt).
+
+
+Khronos Vulkan-Headers v1.4.368 (https://github.com/KhronosGroup/Vulkan-Headers), the Vulkan renderer's interface
+(third_party/vulkan)
+
+Copyright 2015-2026 The Khronos Group Inc. Apache-2.0 OR MIT (third_party/vulkan/LICENSE.md; in the release's licenses
+folder as Vulkan-Headers-LICENSE.md).
+
+
+miniupnpc 2.3.5 (https://github.com/miniupnp/miniupnp), online co-op's router port (UPnP)
+
+BSD 3-Clause License
+
+Copyright (c) 2005-2025, Thomas BERNARD
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+SMAA: Enhanced Subpixel Morphological Antialiasing (https://github.com/iryoku/smaa), the SMAA option's lookup
+textures and method (runtime/third_party/smaa)
+
+Copyright (C) 2013 Jorge Jimenez, Jose I. Echevarria, Belen Masia, Fernando Navarro and Diego Gutierrez. MIT licence
+(runtime/third_party/smaa/LICENSE.txt; in the release's licenses folder as SMAA-LICENSE.txt).
+
+
+Compiler runtimes built into the programs: LLVM's libc++, libunwind and compiler-rt (https://llvm.org), Apache
+License 2.0 with LLVM Exceptions (LLVM-runtime-LICENSE.txt in the release's licenses folder), and the MinGW-w64
+runtime (https://www.mingw-w64.org), Zope Public License 2.1 with public-domain and other permissive parts
+(mingw-w64-runtime-LICENSE.txt). The tool chain is llvm-mingw (https://github.com/mstorsjo/llvm-mingw).
+
+
+musl libc's math functions (https://musl.libc.org, commit 3e699121d78610e42a4eb36c3420486f2bfb5217), online co-op's
+math, the same on every PC
+
+musl as a whole is licensed under the following standard MIT license:
+
+Copyright (c) 2005-2020 Rich Felker, et al.
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+The math functions used here are, as labelled in their source files:
+
+Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+Developed at SunSoft, a Sun Microsystems, Inc. business.
+Permission to use, copy, modify, and distribute this
+software is freely granted, provided that this notice
+is preserved.
+
+Copyright 2004 Sun Microsystems, Inc.  All Rights Reserved.
+Permission to use, copy, modify, and distribute this
+software is freely granted, provided that this notice
+is preserved.
+
+Copyright (c) 2018, Arm Limited.
+SPDX-License-Identifier: MIT (the license above)
+
+------------------------------------------------------------------------------
+Input Prompts by Kenney (www.kenney.nl): the controller button pictures
+------------------------------------------------------------------------------
+Creative Commons Zero (CC0 1.0 Universal), http://creativecommons.org/publicdomain/zero/1.0/
+Public domain: free to use for any purpose. Credit is not required; thank you, Kenney.
