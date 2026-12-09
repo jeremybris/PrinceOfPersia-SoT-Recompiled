@@ -1,9 +1,17 @@
 # Prince of Persia: The Sands of Time (Xbox) - static recompilation
 
+<a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
 Work in progress native Windows port of the original Xbox release (USA, title 5553001D), made with
 [XboxXBE-Recomp](https://github.com/TGP482/XboxXBE-Recomp) by TGP482. The SDK in `sdk/` is the copy from
 [Athelas](https://github.com/Shagg88/Athelas) (MIT), which adds XDK 5558 support. XDK symbols come from the SDK's
 signatures and [XbSymbolDatabase](https://github.com/Cxbx-Reloaded/XbSymbolDatabase).
+
+**How to play:** you need your own copy of the Xbox USA release, as a disc image (`.iso`) or as its extracted folder
+with `default.xbe`. Put it in the `assets` folder beside `POPSoT.exe`, or pass it with `--game <path>`.
+[RecompLauncher](https://recomplauncher.com) sets it up from `recomplauncher.json`, which every release zip carries
+(`release.bat <version>` packs it). Settings, saves, logs, screenshots and the shader cache are kept beside the exe;
+`--data <folder>`, or `RECOMPLAUNCHER_DATA` in the environment, moves all of them to one folder.
 
 No game files are in this project. `assets/`, `generated/` and `analysis/` are made from your own disc and are ignored
 by git.
