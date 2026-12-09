@@ -1,6 +1,6 @@
-// The in-game menu's look (menu_look.cpp): the launcher's Gondor stone, gold and elvish lines, drawn with Dear ImGui's
-// shapes, so the menu over the game looks like Athelas itself. Only ImGui: overlay.cpp decides what is on it, and a
-// preview program can draw it without a game (sdk/harness/menu_preview.cpp).
+// The in-game menu's look (menu_look.cpp): the game's own menus' (Prince of Persia: The Sands of Time), words in small
+// capitals over the dimmed game, cream for the chosen one and slate for the rest, drawn with Dear ImGui's shapes.
+// overlay.cpp decides what is on it.
 #pragma once
 
 #include <imgui.h>
@@ -30,7 +30,11 @@ struct Look {
 };
 Look MakeLook(ImVec2 display, const Fonts& fonts, bool pad);
 
-// the colours (the launcher's, app.h)
+// words as the game's menus letter them: small capitals in the heading font, with a soft dark edge. Returns their
+// size; max_w above 0 draws them smaller to fit it; draw false only measures
+ImVec2 Caps(ImDrawList* dl, const Look& L, float size, ImVec2 p, ImU32 col, const char* text, float max_w = 0, bool draw = true);
+
+// the colours: Gold is the slate of the game's unchosen words, GoldLight and Text its cream, Dim a lighter slate
 ImU32 Gold(float a = 1);
 ImU32 GoldLight(float a = 1);
 ImU32 Text(float a = 1);

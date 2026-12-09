@@ -231,7 +231,6 @@ bool Control(const cfg::Desc& d, bool label) {
             if (!label_only) {   // the menu's own arrow: a small gold chevron at the right end
                 float h = mx.y - mn.y, cx = mx.x - h * 0.5f, cy = (mn.y + mx.y) * 0.5f, r = h * 0.16f;
                 bool hov = open || ImGui::IsMouseHoveringRect(mn, mx);
-                row_dl->AddLine(ImVec2(mx.x - h, mn.y + h * 0.22f), ImVec2(mx.x - h, mx.y - h * 0.22f), look::Gold(0.35f), 1.0f);
                 ImVec2 pts[3] = {ImVec2(cx - r * 1.4f, cy - r * 0.6f), ImVec2(cx, cy + r * 0.8f), ImVec2(cx + r * 1.4f, cy - r * 0.6f)};
                 row_dl->AddPolyline(pts, 3, hov ? look::GoldLight() : look::Gold(), 0, std::max(1.5f, h * 0.06f));
             }
@@ -697,7 +696,7 @@ void DrawOverlay(double) {
     ImGui::BeginChild("##rows", ImVec2(lb2.x - la.x - 36 * u, lb2.y - la.y - 36 * u), ImGuiChildFlags_NavFlattened);
     {
         ImDrawList* cl = ImGui::GetWindowDrawList();
-        const float rw = ImGui::GetContentRegionAvail().x, row_h = 84 * u;
+        const float rw = ImGui::GetContentRegionAvail().x, row_h = 66 * u;
         const float ctrl_w = std::clamp(rw * 0.42f, 260 * u, 480 * u);
         const float frame_h = 34 * u + 18 * u;
         if (page == 3) {
@@ -771,7 +770,10 @@ void DrawOverlay(double) {
                 } else {
                     // the label is drawn by the row: Control's own is pushed out of sight
                     ImGui::SetNextItemWidth(ctrl_w);
+                    // its value in cream on the chosen row, slate on the others, as the row's name
+                    ImGui::PushStyleColor(ImGuiCol_Text, about_key == key ? look::Text() : look::Dim());
                     changed = ControlOnly(d);
+                    ImGui::PopStyleColor();
                 }
                 if (changed && key == "display.resolution") {
                     Settings& s = Get();
@@ -790,17 +792,10 @@ void DrawOverlay(double) {
                 if (lit) about_key = key;
                 if (about_key == key) about = &d;
                 split.SetCurrentChannel(cl, 0);
-                if (about_key == key) {
-                    cl->AddRectFilledMultiColor(a, b, look::Gold(0.16f), look::Gold(0.02f), look::Gold(0.02f), look::Gold(0.16f));
-                    cl->AddRectFilled(ImVec2(a.x, a.y + 8 * u), ImVec2(a.x + 3 * u, b.y - 8 * u), look::GoldLight());
-                } else if (n % 2) {
-                    cl->AddRectFilled(a, b, IM_COL32(255, 240, 210, 6));
-                }
+                // as the game's own menu rows: the chosen one in cream, the rest in slate, nothing behind them
                 const float fs = 38 * u;
-                ImVec2 ts = g_look.body->CalcTextSizeA(fs, FLT_MAX, 0, d.label);
-                cl->AddText(g_look.body, fs, ImVec2(a.x + 22 * u + u, a.y + (row_h - ts.y) * 0.5f + 1.5f * u), IM_COL32(0, 0, 0, 160), d.label);
-                cl->AddText(g_look.body, fs, ImVec2(a.x + 22 * u, a.y + (row_h - ts.y) * 0.5f),
-                            about_key == key ? look::Text() : look::Text(0.86f), d.label);
+                look::Caps(cl, L, fs, ImVec2(a.x + 22 * u, a.y + (row_h - fs) * 0.5f),
+                           about_key == key ? look::Text() : look::Gold(0.9f), d.label, rw - ctrl_w - 44 * u);
                 split.Merge(cl);
                 ImGui::SetCursorScreenPos(ImVec2(a.x, b.y));
                 ImGui::Dummy(ImVec2(rw, 0));

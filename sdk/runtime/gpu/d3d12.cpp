@@ -5069,6 +5069,11 @@ void D3D12Backend::RenderUi() {
     dyn_.Invalidate();  // the per-draw viewport, scissor, blend factor and stencil reference cache
 }
 
+static bool UiShots() {
+    static const bool on = std::getenv("XBE_UI_SHOT") != nullptr;
+    return on;
+}
+
 void D3D12Backend::DrawFrame(Target* t, uint32_t bi) {
     D3D12_RESOURCE_STATES bs = D3D12_RESOURCE_STATE_PRESENT;
     Transition(bb_[bi].Get(), bs, D3D12_RESOURCE_STATE_RENDER_TARGET);
@@ -5082,6 +5087,24 @@ void D3D12Backend::DrawFrame(Target* t, uint32_t bi) {
         BlackSides(rh, bb_w_, bb_h_, app::FrameAspect());
     }
     RenderUi();
+    // testing (XBE_UI_SHOT=1): a screenshot is of the window's picture, the menu and the notes included, not of the
+    // game's frame alone
+    if (UiShots() && g_screenshot.exchange(false)) {
+        Transition(bb_[bi].Get(), bs, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        std::vector<uint8_t> px;
+        if (ReadBack(bb_[bi].Get(), bb_w_, bb_h_, px)) {
+            const DXGI_FORMAT f = bb_[bi]->GetDesc().Format;
+            const bool bgr = f == DXGI_FORMAT_B8G8R8A8_UNORM || f == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB;
+            for (size_t i = 0; i < px.size(); i += 4) {
+                if (bgr) std::swap(px[i], px[i + 2]);
+                px[i + 3] = 255;
+            }
+            static int n = 0;
+            std::filesystem::path file = app::ScreenshotDir() / ("ui_" + std::to_string(++n) + ".png");
+            pack::WritePngLater(file, bb_w_, bb_h_, std::move(px));
+            LOGR("screenshot: %s (the window's picture, %ux%u, format %d)", file.string().c_str(), bb_w_, bb_h_, int(f));
+        }
+    }
     Transition(bb_[bi].Get(), bs, D3D12_RESOURCE_STATE_PRESENT);
 }
 
@@ -5373,7 +5396,7 @@ void D3D12Backend::Present(const Surface& front) {
     if (t) Resolve(*t);
     frame_sides_ = g_frame_sides.exchange(1.0f);
     if (!g_movie) movie_on_ = false;  // first, so a screenshot just after a movie shows the game
-    if (t && g_screenshot.exchange(false)) Screenshot(*t);
+    if (t && !UiShots() && g_screenshot.exchange(false)) Screenshot(*t);
     if (t) {
         std::filesystem::path dir;
         {
