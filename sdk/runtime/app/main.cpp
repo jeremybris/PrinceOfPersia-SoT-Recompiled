@@ -455,6 +455,7 @@ const CommandLine& Args() {
             else if (a == L"--saves") c.saves = next();
             else if (a == L"--shader-cache") c.shader_cache = next();
             else if (a == L"--screenshots") c.screenshots = next();
+            else if (a == L"--data") c.data = next();
             else if (a == L"--instance") c.instance = std::max(0, std::min(8, _wtoi(next().c_str())));
             else if (a == L"--no-dialogs") c.no_dialogs = true;
             else if (a == L"--any-release") c.any_release = true;
@@ -463,9 +464,26 @@ const CommandLine& Args() {
             else if (a == L"--describe-settings") c.describe = true;
         }
         if (v) LocalFree(v);
+        // one data folder for everything the game writes (--data, or RECOMPLAUNCHER_DATA as RecompLauncher sets it):
+        // the settings file, saves, logs, screenshots, texture packs and, under cache, the shader cache. Each of the
+        // options above still wins for its own part. Without either, everything stays beside the exe as before.
+        if (c.data.empty()) {
+            wchar_t env[1024];
+            DWORD len = GetEnvironmentVariableW(L"RECOMPLAUNCHER_DATA", env, DWORD(std::size(env)));
+            if (len > 0 && len < std::size(env)) c.data = env;
+        }
+        if (!c.data.empty()) {
+            auto fill = [&](std::filesystem::path& p, const std::filesystem::path& in) { if (p.empty()) p = c.data / in; };
+            fill(c.config, kGame.settings);
+            fill(c.log, std::filesystem::path("logs") / (std::string(kGame.log) + ".log"));
+            fill(c.saves, "saves");
+            fill(c.shader_cache, std::filesystem::path("cache") / "shaders");
+            fill(c.screenshots, "screenshots");
+            fill(c.textures, "textures");
+        }
         // relative paths are taken from where the launcher started us, before anything changes the directory
         std::error_code ec;
-        for (auto* p : {&c.game, &c.config, &c.textures, &c.log, &c.saves, &c.shader_cache, &c.screenshots})
+        for (auto* p : {&c.game, &c.config, &c.textures, &c.log, &c.saves, &c.shader_cache, &c.screenshots, &c.data})
             if (!p->empty()) *p = std::filesystem::absolute(*p, ec);
         return c;
     }();
