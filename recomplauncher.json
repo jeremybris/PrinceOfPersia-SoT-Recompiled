@@ -139,6 +139,17 @@
       "defaults": { "graphics/anisotropic_filtering": "\"0\"" }
     },
     {
+      "id": "bloom", "label": "Bloom", "group": "Graphics",
+      "help": "The game's glow around bright things. Original is as the console drew it. High and Very High draw the same bloom at twice and four times the resolution.",
+      "choices": [
+        { "label": "Off", "set": { "graphics/bloom": "\"off\"" } },
+        { "label": "Original", "set": { "graphics/bloom": "\"original\"" } },
+        { "label": "High", "set": { "graphics/bloom": "\"high\"" } },
+        { "label": "Very High", "set": { "graphics/bloom": "\"very_high\"" } }
+      ],
+      "defaults": { "graphics/bloom": "\"off\"" }
+    },
+    {
       "id": "hdr", "label": "HDR", "group": "HDR",
       "help": "For HDR screens with Windows HDR on: fire, sky and lights shine brighter. It brightens what the game drew and adds no detail.",
       "choices": [
