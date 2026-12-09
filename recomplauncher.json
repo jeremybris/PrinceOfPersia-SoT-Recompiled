@@ -150,6 +150,15 @@
       "defaults": { "graphics/bloom": "\"off\"" }
     },
     {
+      "id": "soft_focus", "label": "Soft focus", "group": "Graphics",
+      "help": "The game lays a blurred copy of the picture over itself, for a soft, hazy look. Off leaves the picture sharp.",
+      "choices": [
+        { "label": "On", "set": { "graphics/soft_focus": "true" } },
+        { "label": "Off", "set": { "graphics/soft_focus": "false" } }
+      ],
+      "defaults": { "graphics/soft_focus": "true" }
+    },
+    {
       "id": "hdr", "label": "HDR", "group": "HDR",
       "help": "For HDR screens with Windows HDR on: fire, sky and lights shine brighter. It brightens what the game drew and adds no detail.",
       "choices": [
