@@ -1,0 +1,171 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Prince of Persia: The Sands of Time",
+  "repo": "jeremybris/PrinceOfPersia-SoT-Recompiled",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your copy of Prince of Persia: The Sands of Time for Xbox, USA release: its disc image (.iso), or its folder with default.xbe.",
+      "help": "The game is read from where it is. Nothing is copied.",
+      "formats": [{ "type": "file", "extensions": ["iso"] }, { "type": "folder" }],
+      "check": { "file": "default.xbe", "xdvdfs": "default.xbe" }
+    }
+  ],
+  "start": {
+    "program": ["POPSoT.exe"],
+    "args": ["--game", "{input:game}", "--no-dialogs"]
+  },
+  "system": {
+    "windows": { "version": "10", "graphics": { "d3d12": "11_0" } }
+  },
+  "config": [
+    {
+      "id": "main",
+      "format": "toml",
+      "file": [{ "path": "{data}/settings.toml" }]
+    }
+  ],
+  "saves": ["{data}/saves", "{data}/settings.toml"],
+  "folders": {
+    "data": [{ "path": "{data}" }],
+    "logs": [{ "path": "{data}/logs" }],
+    "screenshots": [{ "path": "{data}/screenshots" }],
+    "mods": [{ "path": "{data}/textures" }]
+  },
+  "exit_codes": {
+    "2": "It couldn't find your copy of the game, or the copy is another game. Pick it again on the game's page.",
+    "3": "Your copy is another release of the game. This build needs the USA release for Xbox.",
+    "4": "Your graphics card or its driver can't run the game's renderer. Updating the graphics driver may help.",
+    "5": "The settings file couldn't be read. Reset the settings on the game's page.",
+    "6": "The graphics driver stopped responding. Try a lower Render resolution, Anti-aliasing off or a lower Frame rate cap."
+  },
+  "settings": [
+    {
+      "id": "display_mode", "label": "Display mode", "group": "Display",
+      "help": "Borderless fills the screen and switches apps quickly. Fullscreen gives the game the screen to itself. Windowed uses Resolution as the window's size.",
+      "choices": [
+        { "label": "Borderless", "set": { "display/mode": "\"borderless\"" } },
+        { "label": "Fullscreen", "set": { "display/mode": "\"fullscreen\"" } },
+        { "label": "Windowed", "set": { "display/mode": "\"windowed\"" } }
+      ],
+      "defaults": { "display/mode": "\"borderless\"" }
+    },
+    {
+      "id": "resolution", "label": "Resolution", "group": "Display",
+      "help": "The size of the picture on screen. Screen's own uses your screen's size.",
+      "choices": [
+        { "label": "Screen's own", "set": { "display/width": "0", "display/height": "0" } },
+        { "label": "1280 x 720", "set": { "display/width": "1280", "display/height": "720" } },
+        { "label": "1920 x 1080", "set": { "display/width": "1920", "display/height": "1080" } },
+        { "label": "2560 x 1440", "set": { "display/width": "2560", "display/height": "1440" } },
+        { "label": "3840 x 2160", "set": { "display/width": "3840", "display/height": "2160" } }
+      ],
+      "defaults": { "display/width": "0", "display/height": "0" }
+    },
+    {
+      "id": "widescreen", "label": "Widescreen", "group": "Display",
+      "help": "A wider view of the 3D world, as the console gave a widescreen TV. Menus and the HUD are stretched, as they were there. Off is the original 4:3 picture.",
+      "choices": [
+        { "label": "Off", "set": { "graphics/widescreen": "false" } },
+        { "label": "On", "set": { "graphics/widescreen": "true" } }
+      ],
+      "defaults": { "graphics/widescreen": "false" }
+    },
+    {
+      "id": "vsync", "label": "V-Sync", "group": "Display",
+      "help": "Prevents tearing. The frame rate can't go above your screen's refresh rate.",
+      "choices": [
+        { "label": "On", "set": { "display/vsync": "true" } },
+        { "label": "Off", "set": { "display/vsync": "false" } }
+      ],
+      "defaults": { "display/vsync": "true" }
+    },
+    {
+      "id": "frame_rate", "label": "Frame rate cap", "group": "Display",
+      "help": "The console ran the game at 30. Higher rates play at the right speed, but the game was never made for them: pick 60 or 30 if something misbehaves.",
+      "choices": [
+        { "label": "Off", "set": { "display/fps_cap": "\"0\"" } },
+        { "label": "30, as on console", "set": { "display/fps_cap": "\"30\"" } },
+        { "label": "60", "set": { "display/fps_cap": "\"60\"" } },
+        { "label": "120", "set": { "display/fps_cap": "\"120\"" } },
+        { "label": "144", "set": { "display/fps_cap": "\"144\"" } },
+        { "label": "240", "set": { "display/fps_cap": "\"240\"" } }
+      ],
+      "defaults": { "display/fps_cap": "\"0\"" }
+    },
+    {
+      "id": "show_fps", "label": "Show FPS", "group": "Display",
+      "help": "The frame rate in the top right corner of the game.",
+      "choices": [
+        { "label": "Off", "set": { "display/show_fps": "false" } },
+        { "label": "On", "set": { "display/show_fps": "true" } }
+      ],
+      "defaults": { "display/show_fps": "false" }
+    },
+    {
+      "id": "render_resolution", "label": "Render resolution", "group": "Graphics",
+      "help": "The game is drawn at this share of the picture's size. Above 100% is cleaner and sharper, and needs a faster graphics card.",
+      "choices": [
+        { "label": "50%", "set": { "display/render_percent": "\"50\"" } },
+        { "label": "75%", "set": { "display/render_percent": "\"75\"" } },
+        { "label": "100%", "set": { "display/render_percent": "\"100\"" } },
+        { "label": "150%", "set": { "display/render_percent": "\"150\"" } },
+        { "label": "200%", "set": { "display/render_percent": "\"200\"" } }
+      ],
+      "defaults": { "display/render_percent": "\"100\"" }
+    },
+    {
+      "id": "anti_aliasing", "label": "Anti-aliasing", "group": "Graphics",
+      "help": "Smooths jagged edges. Higher costs speed, most of all with a high Render resolution.",
+      "choices": [
+        { "label": "Off", "set": { "graphics/anti_aliasing": "\"0\"" } },
+        { "label": "2x", "set": { "graphics/anti_aliasing": "\"2\"" } },
+        { "label": "4x", "set": { "graphics/anti_aliasing": "\"4\"" } },
+        { "label": "8x", "set": { "graphics/anti_aliasing": "\"8\"" } }
+      ],
+      "defaults": { "graphics/anti_aliasing": "\"0\"" }
+    },
+    {
+      "id": "filtering", "label": "Texture filtering", "group": "Graphics",
+      "help": "Keeps floors and walls sharp at a distance. Costs next to nothing.",
+      "choices": [
+        { "label": "Game's own", "set": { "graphics/anisotropic_filtering": "\"0\"" } },
+        { "label": "2x", "set": { "graphics/anisotropic_filtering": "\"2\"" } },
+        { "label": "4x", "set": { "graphics/anisotropic_filtering": "\"4\"" } },
+        { "label": "8x", "set": { "graphics/anisotropic_filtering": "\"8\"" } },
+        { "label": "16x", "set": { "graphics/anisotropic_filtering": "\"16\"" } }
+      ],
+      "defaults": { "graphics/anisotropic_filtering": "\"0\"" }
+    },
+    {
+      "id": "hdr", "label": "HDR", "group": "HDR",
+      "help": "For HDR screens with Windows HDR on: fire, sky and lights shine brighter. It brightens what the game drew and adds no detail.",
+      "choices": [
+        { "label": "Off", "set": { "graphics/hdr": "false" } },
+        { "label": "On", "set": { "graphics/hdr": "true" } }
+      ],
+      "defaults": { "graphics/hdr": "false" }
+    },
+    {
+      "id": "hdr_paper_white", "label": "HDR paper white", "group": "HDR",
+      "help": "How bright menus, the HUD and ordinary scenes are, in nits. Lower for a dark room, higher for a bright one.",
+      "slider": { "key": "graphics/hdr_paper_white", "min": 80, "max": 500, "step": 10, "format": "%.0f" },
+      "defaults": { "graphics/hdr_paper_white": "200", "graphics/hdr": "false" },
+      "when": { "graphics/hdr": "true" }
+    },
+    {
+      "id": "hdr_peak", "label": "HDR peak brightness", "group": "HDR",
+      "help": "How bright the strongest highlights get, in nits. 0 uses what your screen reports, between 400 and 1000.",
+      "slider": { "key": "graphics/hdr_peak", "min": 0, "max": 2000, "step": 50, "format": "%.0f" },
+      "defaults": { "graphics/hdr_peak": "0", "graphics/hdr": "false" },
+      "when": { "graphics/hdr": "true" }
+    }
+  ],
+  "actions": [
+    { "id": "mods", "label": "Open Mods Folder", "help": "Texture packs go in its replace folder.", "open": "mods" },
+    { "id": "screenshots", "label": "Screenshots", "help": "Pictures saved with the \\ key.", "open": "screenshots" },
+    { "id": "logs", "label": "Logs", "open": "logs" },
+    { "id": "cache", "label": "Shader cache", "help": "Shaders the game has built, so later sessions don't stutter. Clearing only helps if graphics look wrong after an update.", "clear": "data/cache" }
+  ]
+}
