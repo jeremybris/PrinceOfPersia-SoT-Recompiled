@@ -3912,7 +3912,8 @@ void VkBackend::Draw(const State& s, uint32_t prim, uint32_t start, uint32_t cou
     if (g_ortho_place) {
         float x0, x1, y0, y1;
         bool have = OrthoExtent(s, start, count, indices, x0, x1, y0, y1) ||
-                    (g_ortho_place_programs && ProgramExtent(s, start, count, indices, x0, x1, y0, y1));
+                    (g_ortho_place_programs && (ProgramExtent(s, start, count, indices, x0, x1, y0, y1) ||
+                                                (g_program_extent && g_program_extent(s, start, count, indices, x0, x1, y0, y1))));
         if (have && !g_ortho_place(s, x0, x1, y0, y1, pa, pb)) {
             pa = 1.0f;
             pb = 0.0f;

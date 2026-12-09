@@ -513,6 +513,7 @@ bool OrthoExtent(const State& s, uint32_t start, uint32_t count, const uint8_t* 
     return true;
 }
 bool g_ortho_place_programs = false;
+ProgramExtentHook g_program_extent = nullptr;
 
 bool ProgramExtent(const State& s, uint32_t start, uint32_t count, const uint8_t* indices, float& x0, float& x1, float& y0,
                    float& y1) {

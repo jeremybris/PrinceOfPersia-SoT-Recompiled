@@ -8,7 +8,12 @@ void Ui(double fps);  // game/pop_menu.cpp
 extern uint32_t g_bloom;  // game/pop_bloom.cpp
 extern bool g_soft_focus;
 void BloomInit();
+void WideInit();  // game/pop_wide.cpp
 void DebugPad(int port, input::Pad& pad);  // game/pop_debug.cpp: scripted presses for test runs, off otherwise
+// The game's gamma ramp (console contrast) is off unless the settings turn it on: it pushes dark tones down, level 16
+// to 7, which a television of the time lifted again and a monitor shows as black (the fallen soldiers of the first
+// courtyard). Set before the settings load.
+const bool kRampDefault = (d3d::g_title_ramp = false);
 // The game creates its device with a presentation interval of two vertical blanks (30 frames a second on the
 // console) and steps its world by 1/30 s a frame. Here the step follows the real frame time instead (hooks.cpp,
 // sub_000DB740), so no wait is needed; POPSOT_BLANKS=2 with POPSOT_FIXED_STEP=1 is the console's pace.
@@ -16,6 +21,7 @@ void Init() {
     const char* e = std::getenv("POPSOT_BLANKS");
     d3d::g_swap_blanks = e ? uint32_t(std::atoi(e)) : 0;
     BloomInit();
+    WideInit();
 }
 }
 
@@ -38,7 +44,12 @@ const app::GameInfo app::kGame = {
                 {"graphics", "soft_focus", cfg::Type::Bool, "Soft focus",
                  "The game lays a blurred copy of the picture over itself, for a soft, hazy look. Off: the picture "
                  "is left sharp.",
-                 &pop::g_soft_focus}},
+                 &pop::g_soft_focus},
+                {"graphics", "console_contrast", cfg::Type::Bool, "Console contrast",
+                 "The console darkened the picture's shadows on its way to the television. On: as the console showed "
+                 "it, with deep shadows that can hide dark things, such as fallen soldiers. Off: the picture as the "
+                 "game drew it.",
+                 &d3d::g_title_ramp}},
     .load = nullptr,                      // reads more from the settings file's toml::table
     .save = nullptr,                      // writes more into it
     .init = pop::Init,                   // after the settings load, before the window and boot
@@ -48,5 +59,5 @@ const app::GameInfo app::kGame = {
     .ui = pop::Ui,                         // the note that F10 / Back + Start open the recomp settings
     .pad = pop::DebugPad,                    // changes a polled pad
     .rumble = nullptr,                    // changes a rumble before it is set
-    .live_settings = {"graphics.bloom", "graphics.soft_focus"},  // the game's settings the menu changes while playing
+    .live_settings = {"graphics.bloom", "graphics.soft_focus", "graphics.console_contrast"},  // the game's settings the menu changes while playing
 };

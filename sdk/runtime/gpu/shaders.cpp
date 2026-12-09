@@ -251,7 +251,8 @@ const char* kVsEpilogue = R"(
     // narrowed, so characters burst into spikes in The Third Age's cutscenes (GitHub #37)
     if (widen.x != 0 && !is2d) q.x *= widen.x;
     // a 2D draw the game moves sideways with its fixed function 2D (g_ortho_place, g_ortho_place_programs): x' = a x + b
-    if (widen.y != 0 && is2d) q.x = q.x * widen.y + widen.z;
+    // (set for a draw the game named only: w exactly 1, or a flat one a game's own test found, g_program_extent)
+    if (widen.y != 0) q.x = q.x * widen.y + widen.z;
     q.y = 1 - p.y * 2 / surf.y;
     q.z = p.z * surf.z;
     q.xyz *= p.w;
@@ -458,7 +459,7 @@ std::string TexFetch(const PixelKey& k, int i) {
         case 1: return t.shadow ? depth("0") : put(sample2(F("%s.xy / %s.w", q, q)));
         case 2: return t.shadow ? depth(F("%s.z / %s.w", q, q)) : put(sample3(F("%s.xyz / %s.w", q, q)));
         case 3: return put(sample3(tc + ".xyz"));
-        case 4: return put(tc);
+        case 4: return put("saturate(" + tc + ")");  // the console clamps the coordinates to 0..1 as a colour
         case 5:  // clip plane: a set compare_mode bit kills at >= 0, a clear one below 0
             s = put("0");
             for (int j = 0; j < 4; j++) s += F("if (%s.%c %s 0) discard;\n", q, "xyzw"[j], ((k.compare_mode >> (i * 4 + j)) & 1) ? ">=" : "<");

@@ -102,6 +102,11 @@ extern bool g_ortho_place_programs;
 bool ProgramExtent(const State& s, uint32_t start, uint32_t count, const uint8_t* indices, float& x0, float& x1, float& y0,
                    float& y1);
 // the clip space extent of a fixed function draw with XYZ positions in stream 0 (false when it has none)
+// a game's own test for 2D draws through its vertex programs that ProgramExtent does not know (2D drawn through the
+// camera's projection, say): asked when g_ortho_place_programs is set and ProgramExtent said no. Null for none.
+using ProgramExtentHook = bool (*)(const State& s, uint32_t start, uint32_t count, const uint8_t* indices, float& x0,
+                                   float& x1, float& y0, float& y1);
+extern ProgramExtentHook g_program_extent;
 bool OrthoExtent(const State& s, uint32_t start, uint32_t count, const uint8_t* indices, float& x0, float& x1, float& y0,
                  float& y1);
 

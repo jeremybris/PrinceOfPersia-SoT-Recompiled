@@ -18,6 +18,8 @@ extern uint32_t g_swap_blanks;
 // every PC and with either API, unlike the renderer's gpu::g_draw_observer): for game hooks that must decide the same
 // on both PCs in lockstep (ROTK's movie frames, rotk_framerate.cpp)
 extern void (*g_guest_draw)(const gpu::State& s);
+// false shows the picture without the gamma ramp the title sets (D3DDevice_SetGammaRamp); it may change while playing
+extern bool g_title_ramp;
 // the same, for a game that leaves some of its draws out: true and the draw is not made
 extern bool (*g_guest_skip_draw)(const gpu::State& s);
 // the transforms a title stored in the device itself (inlined SetTransform), into the renderer: what the

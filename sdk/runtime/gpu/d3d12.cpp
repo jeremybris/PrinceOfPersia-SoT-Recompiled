@@ -6,6 +6,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <DirectXPackedVector.h>
 #include <d3d12.h>
 #include <d3d12sdklayers.h>
 #include <d3dcompiler.h>
@@ -692,13 +693,14 @@ private:
     float frame_sides_ = 1.0f;  // g_frame_sides for the frame being shown
     bool BlitMovie(const Target& t);
     void RenderUi();
+    bool EnsureUiTargets();
     void ReleaseOldTextures();
     void ResetFrame();
     void CountFps();
     void ApplySettings();
     ComPtr<ID3D12Resource> Shrink(ID3D12Resource* src, D3D12_RESOURCE_STATES& st, DXGI_FORMAT fmt, uint32_t w,
                                   uint32_t h, const ShrinkOptions& o = {});
-    bool ReadBack(ID3D12Resource* res, uint32_t w, uint32_t h, std::vector<uint8_t>& out);
+    bool ReadBack(ID3D12Resource* res, uint32_t w, uint32_t h, std::vector<uint8_t>& out, uint32_t bpp = 4);
     void CapStep(const Surface& rt);
     static constexpr uint32_t kCapStepDraws = 64, kCapSteps = 24;  // pictures within one target (CapStep)
     uint32_t cap_step_at_ = ~0u, cap_steps_ = 0;
@@ -1007,6 +1009,13 @@ private:
     DXGI_FORMAT bb_fmt_ = DXGI_FORMAT_B8G8R8A8_UNORM;
     bool hdr_ = false;
     float hdr_paper_ = 200.0f / 80.0f;  // normal scenes and the HUD at 200 nits, in scRGB units
+    // HDR: the menu and the notes (Dear ImGui, sRGB colours) are drawn into an 8 bit picture of their own and laid
+    // over a copy of the frame as an SDR screen would blend them (kUiOverHlsl); drawn straight into the linear frame
+    // their dark tones came out several times too bright and the menu washed out
+    bool ui_hdr_ = false;
+    ComPtr<ID3D12Resource> ui_rt_, ui_bb_;
+    D3D12_RESOURCE_STATES ui_rt_state_{}, ui_bb_state_{};
+    uint32_t ui_w_ = 0, ui_h_ = 0, ui_view_ = ~0u;
     float hdr_peak_ = 600.0f / 80.0f;   // the screen's peak, read from it
     bool HdrScreen(HWND hwnd, float& max_nits);
     uint64_t presents_ = 0;
@@ -1034,7 +1043,8 @@ bool D3D12Backend::Init(uint32_t width, uint32_t height) {
         ii.Device = dev_.Get();
         ii.CommandQueue = queue_.Get();
         ii.NumFramesInFlight = kFrames;
-        ii.RTVFormat = bb_fmt_;
+        ui_hdr_ = hdr_ && !std::getenv("XBE_UI_HDR_DIRECT");  // (testing: the menu drawn straight into the HDR frame)
+        ii.RTVFormat = ui_hdr_ ? DXGI_FORMAT_R8G8B8A8_UNORM : bb_fmt_;
         ii.DSVFormat = DXGI_FORMAT_UNKNOWN;
         ii.UserData = this;
         ii.SrvDescriptorHeap = ui_heap_.Get();
@@ -3854,10 +3864,36 @@ constexpr int kVsConstants = 192;
 constexpr int kVsConstantBias = 96;
 
 void D3D12Backend::CaptureInputs(const State& s, const Assembled& a, const DrawConstants& c) {
+    // where each register's values come from (its buffer's place in the title's memory, stride, offset, format) and
+    // the first three vertices' first dwords
+    for (int r = 0; r < 16; r++) {
+        if (!((a.regs >> r) & 1) || a.elements[r].buffer >= a.buffer_count) continue;
+        const VertexBuffer& vb = a.buffers[a.elements[r].buffer];
+        if (!vb.src) continue;
+        uintptr_t base = reinterpret_cast<uintptr_t>(::kernel::g_base), p = reinterpret_cast<uintptr_t>(vb.src);
+        fprintf(cap_, "\n     reg%d buf %u at %08X stride %u off %u fmt %u first", r, unsigned(a.elements[r].buffer),
+                p >= base && p - base < 0x100000000ull ? uint32_t(p - base) : 0, vb.stride, unsigned(a.elements[r].offset),
+                unsigned(a.elements[r].format));
+        for (uint32_t v = 0; v < 3 && size_t(v) * vb.stride + a.elements[r].offset + 4 <= vb.bytes; v++) {
+            uint32_t w;
+            std::memcpy(&w, vb.src + size_t(v) * vb.stride + a.elements[r].offset, 4);
+            fprintf(cap_, " %08X", w);
+        }
+        if (r == 3 && vb.stride >= 8 && vb.stride <= 16 && vb.bytes >= 2 * vb.stride) {   // a colour stream: all of it
+            fprintf(cap_, " | whole");
+            for (uint32_t k = 0; k < 2 * vb.stride; k += 4) {
+                uint32_t w;
+                std::memcpy(&w, vb.src + k, 4);
+                fprintf(cap_, " %08X", w);
+            }
+        }
+    }
     fprintf(cap_, "\n     verts");
     uint32_t n = 0;
     for (int r = 0; r < 16; r++) n += (a.regs >> r) & 1;
-    for (size_t v = 0; v < std::min<size_t>(4, n ? a.vertices.size() / (n * 4) : 0); v++) {
+    // XBE_CAPTURE_VERTS: how many of the draw's vertices to list (testing; 4 without it)
+    static const size_t cap_verts = std::getenv("XBE_CAPTURE_VERTS") ? size_t(std::atoi(std::getenv("XBE_CAPTURE_VERTS"))) : 4;
+    for (size_t v = 0; v < std::min<size_t>(cap_verts, n ? a.vertices.size() / (n * 4) : 0); v++) {
         fprintf(cap_, " [");
         for (uint32_t k = 0; k < n * 4; k++) fprintf(cap_, " %g", a.vertices[v * n * 4 + k]);
         fprintf(cap_, " ]");
@@ -3884,6 +3920,7 @@ void D3D12Backend::CaptureDraw(const State& s, uint32_t prim, uint32_t count, co
             k.src, k.dst, k.zen, k.zfunc, k.zwrite, k.zbias, k.zslope, k.cull, k.wmask, c.pc[0][0], c.pc[0][1],
             c.pc[0][2], c.pc[0][3]);
     // the alpha test (function, reference) and the fixed-function transform: why a draw leaves nothing behind
+    fprintf(cap_, " tf %.3f %.3f %.3f %.3f", c.tfactor[0], c.tfactor[1], c.tfactor[2], c.tfactor[3]);  // the texture factor
     fprintf(cap_, " atest %g %g wvp", c.misc[1], c.misc[0]);
     for (int i = 0; i < 16; i++) fprintf(cap_, " %g", c.wvp[i]);
     for (int m : {256, 2, 3}) {   // world, view, projection: the diagonal and the translation row
@@ -3903,7 +3940,11 @@ void D3D12Backend::EndDrawCapture(const State& s, const Assembled& a, uint32_t c
     if (s.rs[kRsVertexBlend]) fprintf(cap_, " | vblend %u", s.rs[kRsVertexBlend]);  // fixed function blending (#127)
     fprintf(cap_, " | ts0 tci %X ttf %X", s.tss[0][kTssTexCoordIndex], s.tss[0][kTssTextureTransformFlags]);  // #120
     fputs(VertexSummary(a).c_str(), cap_);
-    if (count <= kQuadVertices) CaptureInputs(s, a, c);
+    // XBE_CAPTURE_VS=B0062271,...: also the inputs of every draw with one of those vertex shaders (testing)
+    static const char* cap_vs = std::getenv("XBE_CAPTURE_VS");
+    char vs_name[12];
+    snprintf(vs_name, sizeof(vs_name), "%08X", s.vs_handle);
+    if (count <= kQuadVertices || (cap_vs && std::strstr(cap_vs, vs_name))) CaptureInputs(s, a, c);
     fputc('\n', cap_);
 }
 
@@ -3923,6 +3964,7 @@ void D3D12Backend::CaptureShaders(const State& s, const Assembled& a, const Draw
     std::string src = VertexHlsl(s, a, sh);
     CaptureShader("vs", sh.vkey, sh.quad ? QuadHlsl(std::move(src)) : src);
     CaptureShader("ps", sh.pkey, PixelHlsl(pk));
+    fprintf(cap_, "     = ps %016llX vs %016llX\n", (unsigned long long)sh.pkey, (unsigned long long)sh.vkey);  // every draw's
 }
 
 D3D12_SRV_DIMENSION NullViewDimension(uint8_t kind) {
@@ -4203,7 +4245,8 @@ void D3D12Backend::Draw(const State& s, uint32_t prim, uint32_t start, uint32_t 
     if (g_ortho_place) {
         float x0, x1, y0, y1;
         bool have = OrthoExtent(s, start, count, indices, x0, x1, y0, y1) ||
-                    (g_ortho_place_programs && ProgramExtent(s, start, count, indices, x0, x1, y0, y1));
+                    (g_ortho_place_programs && (ProgramExtent(s, start, count, indices, x0, x1, y0, y1) ||
+                                                (g_program_extent && g_program_extent(s, start, count, indices, x0, x1, y0, y1))));
         if (have && !g_ortho_place(s, x0, x1, y0, y1, place_a_, place_b_)) {
             place_a_ = 1.0f;
             place_b_ = 0.0f;
@@ -5042,6 +5085,79 @@ bool D3D12Backend::BlitMovie(const Target& t) {
     return true;
 }
 
+// The menu's picture over the frame on an HDR screen. t0: a copy of the frame (scRGB, linear); t1: the menu, its
+// colour premultiplied by its coverage, sRGB. The frame under paper white goes back to the SDR picture it was made
+// from, the menu is blended over that, and the result returns to linear light; what the frame has above paper white
+// (raised highlights) is dimmed by the menu's coverage. p0.x: paper white in scRGB units, 0 for an SDR frame.
+constexpr const char* kUiOverHlsl = R"(
+Texture2D<float4> scene : register(t0);
+Texture2D<float4> ui : register(t1);
+cbuffer B : register(b1) { float4 p0; float4 p1; };
+struct O { float4 p : SV_Position; float2 uv : TEXCOORD0; };
+O vs(uint id : SV_VertexID) {
+    O o;
+    o.uv = float2((id << 1) & 2, id & 2);
+    o.p = float4(o.uv * float2(2, -2) + float2(-1, 1), 0, 1);
+    return o;
+}
+float4 psmain(O i) : SV_Target {
+    int3 at = int3(i.p.xy, 0);
+    float4 d = scene.Load(at);
+    float4 u = ui.Load(at);
+    if (u.a <= 0) return d;
+    float keep = 1 - u.a;
+    if (p0.x <= 0) return float4(u.rgb + keep * d.rgb, d.a);
+    float3 lin = max(d.rgb, 0) / p0.x;
+    float3 base = min(lin, 1);
+    float3 g = u.rgb + keep * pow(base, 1 / 2.2);
+    float3 o = pow(saturate(g), 2.2) + (lin - base) * pow(keep, 2.2);
+    return float4(o * p0.x, d.a);
+}
+)";
+
+// the menu's own picture and the frame's copy at the back buffer's size; false when they can't be made
+bool D3D12Backend::EnsureUiTargets() {
+    if (ui_rt_ && ui_bb_ && ui_w_ == bb_w_ && ui_h_ == bb_h_) return true;
+    if (ui_rt_ || ui_bb_) {
+        Flush();  // (the old ones may be in use by frames still queued)
+        for (auto& f : frames_)
+            if (f.fence) WaitFence(f.fence);
+    }
+    ui_rt_.Reset();
+    ui_bb_.Reset();
+    D3D12_HEAP_PROPERTIES hp{D3D12_HEAP_TYPE_DEFAULT};
+    D3D12_RESOURCE_DESC td{};
+    td.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+    td.Width = bb_w_;
+    td.Height = bb_h_;
+    td.DepthOrArraySize = 1;
+    td.MipLevels = 1;
+    td.SampleDesc.Count = 1;
+    td.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    td.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
+    D3D12_CLEAR_VALUE cv{};
+    cv.Format = td.Format;
+    ui_rt_state_ = D3D12_RESOURCE_STATE_RENDER_TARGET;
+    if (FAILED(dev_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &td, ui_rt_state_, &cv, IID_PPV_ARGS(&ui_rt_))))
+        return false;
+    td.Format = bb_fmt_;
+    td.Flags = D3D12_RESOURCE_FLAG_NONE;
+    ui_bb_state_ = D3D12_RESOURCE_STATE_COPY_DEST;
+    if (FAILED(dev_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &td, ui_bb_state_, nullptr, IID_PPV_ARGS(&ui_bb_)))) {
+        ui_rt_.Reset();
+        return false;
+    }
+    if (ui_view_ == ~0u) {
+        if (free_rtv_.empty()) return false;
+        ui_view_ = free_rtv_.back();
+        free_rtv_.pop_back();
+    }
+    dev_->CreateRenderTargetView(ui_rt_.Get(), nullptr, Cpu(rtv_heap_.Get(), ui_view_, rtv_inc_));
+    ui_w_ = bb_w_;
+    ui_h_ = bb_h_;
+    return true;
+}
+
 void D3D12Backend::RenderUi() {
     std::lock_guard lock(app::UiLock());
     ImGui_ImplDX12_NewFrame();
@@ -5086,13 +5202,52 @@ void D3D12Backend::DrawFrame(Target* t, uint32_t bi) {
         BlitFrame(*t, rh);
         BlackSides(rh, bb_w_, bb_h_, app::FrameAspect());
     }
-    RenderUi();
+    if (ui_hdr_ && EnsureUiTargets()) {
+        Transition(ui_rt_.Get(), ui_rt_state_, D3D12_RESOURCE_STATE_RENDER_TARGET);
+        D3D12_CPU_DESCRIPTOR_HANDLE uh = Cpu(rtv_heap_.Get(), ui_view_, rtv_inc_);
+        float none[4] = {0, 0, 0, 0};
+        cl_->ClearRenderTargetView(uh, none, 0, nullptr);
+        cl_->OMSetRenderTargets(1, &uh, FALSE, nullptr);
+        RenderUi();
+        // Dear ImGui leaves its own root signature and heap bound
+        ID3D12DescriptorHeap* heaps[] = {srv_heap_.Get(), smp_heap_.Get()};
+        cl_->SetDescriptorHeaps(2, heaps);
+        cl_->SetGraphicsRootSignature(root_.Get());
+        Transition(ui_rt_.Get(), ui_rt_state_, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+        Transition(bb_[bi].Get(), bs, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        Transition(ui_bb_.Get(), ui_bb_state_, D3D12_RESOURCE_STATE_COPY_DEST);
+        cl_->CopyResource(ui_bb_.Get(), bb_[bi].Get());
+        Transition(ui_bb_.Get(), ui_bb_state_, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+        Transition(bb_[bi].Get(), bs, D3D12_RESOURCE_STATE_RENDER_TARGET);
+        float paper, times;
+        app::Get().HdrLevels(hdr_peak_, paper, times);
+        ID3D12Resource* const src[3] = {ui_bb_.Get(), ui_rt_.Get(), nullptr};
+        const DXGI_FORMAT fmt[3] = {bb_fmt_, DXGI_FORMAT_R8G8B8A8_UNORM, kBgra};
+        const float p[8] = {hdr_ ? paper : 0.0f};
+        Pass(kUiOverHlsl, "psmain", bb_fmt_, rh, bb_w_, bb_h_, src, fmt, p, -1);
+    } else {
+        RenderUi();
+    }
     // testing (XBE_UI_SHOT=1): a screenshot is of the window's picture, the menu and the notes included, not of the
     // game's frame alone
     if (UiShots() && g_screenshot.exchange(false)) {
         Transition(bb_[bi].Get(), bs, D3D12_RESOURCE_STATE_COPY_SOURCE);
         std::vector<uint8_t> px;
-        if (ReadBack(bb_[bi].Get(), bb_w_, bb_h_, px)) {
+        const bool half = bb_[bi]->GetDesc().Format == DXGI_FORMAT_R16G16B16A16_FLOAT;
+        if (ReadBack(bb_[bi].Get(), bb_w_, bb_h_, px, half ? 8 : 4)) {
+            if (half) {
+                // the HDR frame as an SDR screen would show it: paper white is white
+                float paper, times;
+                app::Get().HdrLevels(hdr_peak_, paper, times);
+                std::vector<uint8_t> out(size_t(bb_w_) * bb_h_ * 4);
+                for (size_t i = 0; i < out.size(); i++) {
+                    uint16_t hv;
+                    std::memcpy(&hv, &px[i * 2], 2);
+                    float v = DirectX::PackedVector::XMConvertHalfToFloat(hv) / paper;
+                    out[i] = uint8_t(std::pow(std::clamp(v, 0.0f, 1.0f), 1 / 2.2f) * 255.0f + 0.5f);
+                }
+                px = std::move(out);
+            }
             const DXGI_FORMAT f = bb_[bi]->GetDesc().Format;
             const bool bgr = f == DXGI_FORMAT_B8G8R8A8_UNORM || f == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB;
             for (size_t i = 0; i < px.size(); i += 4) {
@@ -5947,7 +6102,7 @@ ComPtr<ID3D12Resource> D3D12Backend::Shrink(ID3D12Resource* src, D3D12_RESOURCE_
 }
 
 // a BGRA copy source to the CPU, rows packed; waits for the GPU
-bool D3D12Backend::ReadBack(ID3D12Resource* res, uint32_t w, uint32_t h, std::vector<uint8_t>& out) {
+bool D3D12Backend::ReadBack(ID3D12Resource* res, uint32_t w, uint32_t h, std::vector<uint8_t>& out, uint32_t bpp) {
     D3D12_RESOURCE_DESC rd = res->GetDesc();
     D3D12_PLACED_SUBRESOURCE_FOOTPRINT fp;
     UINT rows;
@@ -5968,8 +6123,8 @@ bool D3D12Backend::ReadBack(ID3D12Resource* res, uint32_t w, uint32_t h, std::ve
     Flush();
     uint8_t* p = nullptr;
     rb->Map(0, nullptr, reinterpret_cast<void**>(&p));
-    out.resize(size_t(w) * h * 4);
-    for (uint32_t y = 0; y < h; y++) std::memcpy(&out[size_t(y) * w * 4], p + size_t(y) * fp.Footprint.RowPitch, w * 4);
+    out.resize(size_t(w) * h * bpp);
+    for (uint32_t y = 0; y < h; y++) std::memcpy(&out[size_t(y) * w * bpp], p + size_t(y) * fp.Footprint.RowPitch, w * bpp);
     rb->Unmap(0, nullptr);
     return true;
 }

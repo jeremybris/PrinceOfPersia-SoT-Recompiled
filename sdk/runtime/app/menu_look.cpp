@@ -23,7 +23,7 @@ ImVec2 V(float x, float y) { return ImVec2(x, y); }
 
 // the game's menu colours: cream for the chosen row and the title, slate for the rest, night blue behind
 ImU32 Night(float a = 1) { return Rgb(6, 13, 22, a); }
-ImU32 Slate(float a = 1) { return Rgb(112, 136, 158, a); }
+ImU32 Slate(float a = 1) { return Rgb(150, 174, 196, a); }
 
 float g_ascent = 0.8f;  // the heading font's ascent as a share of its size (AddFonts)
 
@@ -87,7 +87,7 @@ float Glyph(ImDrawList* dl, const Look& L, ImVec2 left_mid, float h, const std::
 ImU32 Gold(float a) { return Slate(a); }
 ImU32 GoldLight(float a) { return Rgb(236, 226, 180, a); }
 ImU32 Text(float a) { return Rgb(236, 226, 180, a); }
-ImU32 Dim(float a) { return Rgb(142, 160, 176, a); }
+ImU32 Dim(float a) { return Rgb(176, 194, 210, a); }
 
 ImVec2 Caps(ImDrawList* dl, const Look& L, float size, ImVec2 p, ImU32 col, const char* text, float max_w, bool draw) {
     ImFont* f = L.fonts.head;
@@ -203,11 +203,11 @@ void PushStyle(const Look& L) {
     ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 0.f);
     ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0, 0, 0, 0));
     ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
-    ImGui::PushStyleColor(ImGuiCol_PopupBg, Rgb4(8, 16, 26, 0.96f));
+    ImGui::PushStyleColor(ImGuiCol_PopupBg, Rgb4(14, 24, 36, 1.0f));
     ImGui::PushStyleColor(ImGuiCol_Text, Rgb4(236, 226, 180));
-    ImGui::PushStyleColor(ImGuiCol_TextDisabled, Rgb4(104, 126, 146));
+    ImGui::PushStyleColor(ImGuiCol_TextDisabled, Rgb4(150, 174, 196));
     ImGui::PushStyleColor(ImGuiCol_Border, Rgb4(104, 126, 146, 0.45f));
-    ImGui::PushStyleColor(ImGuiCol_FrameBg, Rgb4(6, 13, 22, 0.40f));
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, Rgb4(34, 50, 68, 0.85f));
     ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, Rgb4(40, 58, 76, 0.55f));
     ImGui::PushStyleColor(ImGuiCol_FrameBgActive, Rgb4(52, 72, 92, 0.70f));
     ImGui::PushStyleColor(ImGuiCol_Button, Rgb4(6, 13, 22, 0.40f));
@@ -236,7 +236,7 @@ void Backdrop(ImDrawList* dl, const Look& L) {
     const ImVec2 d = L.display;
     dl->PushClipRectFullScreen();
     // the game stays in sight behind a night-blue haze, as behind its own pause menu: deeper at the top and bottom
-    const ImU32 edge = Night(0.93f), mid = Night(0.84f);
+    const ImU32 edge = Night(0.98f), mid = Night(0.95f);
     dl->AddRectFilledMultiColor(V(0, 0), V(d.x, d.y * 0.25f), edge, edge, mid, mid);
     dl->AddRectFilled(V(0, d.y * 0.25f), V(d.x, d.y * 0.75f), mid);
     dl->AddRectFilledMultiColor(V(0, d.y * 0.75f), V(d.x, d.y), mid, mid, edge, edge);
@@ -260,7 +260,7 @@ float Header(ImDrawList* dl, const Look& L, const char*, const char* right) {
 
 void Panel(ImDrawList* dl, ImVec2 a, ImVec2 b, const Look& L) {
     // no frame: only a little more night behind the words, fading at the edges
-    dl->AddRectFilled(a, b, Night(0.28f), 10 * L.u);
+    dl->AddRectFilled(a, b, Rgb(20, 32, 46, 0.55f), 10 * L.u);
 }
 
 float Heading(ImDrawList* dl, const Look& L, ImVec2 p, const char* text, float size, float max_w) {

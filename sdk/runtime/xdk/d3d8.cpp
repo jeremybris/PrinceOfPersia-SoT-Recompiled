@@ -748,11 +748,33 @@ HLE_STDCALL(D3DDevice_PersistDisplay, 0) {
 }
 HLE_STDCALL(D3DDevice_FlushVertexCache, 0) { return 0; }
 
+// The title's gamma ramp is kept, so d3d::g_title_ramp (d3d8.h) can leave it out and bring it back while playing:
+// without it the picture is shown as drawn (a straight ramp).
+namespace {
+uint8_t g_ramp_kept[768];
+bool g_ramp_have = false, g_ramp_shown = true;
+void ShowRamp(const uint8_t* ramp) {
+    if (ramp) {
+        std::memcpy(g_ramp_kept, ramp, sizeof(g_ramp_kept));
+        g_ramp_have = true;
+    }
+    if (!g_backend || !g_ramp_have) return;
+    g_ramp_shown = d3d::g_title_ramp;
+    if (g_ramp_shown) {
+        g_backend->SetGamma(g_ramp_kept);
+        return;
+    }
+    uint8_t straight[768];
+    for (int i = 0; i < 256; i++) straight[i] = straight[256 + i] = straight[512 + i] = uint8_t(i);
+    g_backend->SetGamma(straight);
+}
+}  // namespace
+
 HLE_STDCALL(D3DDevice_SetGammaRamp, 2) {
     uint8_t ramp[768];
     std::memcpy(ramp, HostPtr(a[1]), 768);
     DeviceLock lock;  // the backend is the device's (upstream XboxXBE-Recomp af7d5ab)
-    if (g_backend) g_backend->SetGamma(ramp);
+    ShowRamp(ramp);
     return 0;
 }
 
@@ -794,8 +816,17 @@ uint32_t SetRenderTarget(X86Context& ctx, uint32_t new_rt, uint32_t new_zs) {
 // YUY2 surface over the frame buffer from the next vertical blank on, with no Swap (Bink movies: Prince of Persia
 // The Sands of Time plays all of its films this way). Here each update is a picture of its own: the surface, which the
 // title filled on the CPU, is presented as the frame. The rectangles are not read: a film covers the screen.
+// It is shown as a movie (gpu::g_movie: [graphics] movie_display places it, 4:3 or fitted, instead of the game frame's
+// widescreen shape) until the title next presents a frame of its own (D3DDevice_Swap).
+namespace {
+bool g_overlay_movie = false;
+}
 HLE_STDCALL(D3DDevice_UpdateOverlay, 5) {
     if (!a[0]) return 0;
+    if (!gpu::g_movie) {
+        gpu::g_movie = true;
+        g_overlay_movie = true;
+    }
     kernel::Blocking told;
     app::SplashFirstFrame();
     struct After {
@@ -946,6 +977,10 @@ void Frame(uint32_t screen) {
 }  // namespace trace
 
 HLE_STDCALL(D3DDevice_Swap, 1) {
+    if (g_overlay_movie) {  // the overlay's film is over
+        g_overlay_movie = false;
+        gpu::g_movie = false;
+    }
     kernel::Blocking told;  // the game told on its own thread, before and after (kernel::g_blocking)
     app::SplashFirstFrame();
     // handed over from the previous instance: the window opens on the second frame, the first picture with
@@ -989,9 +1024,10 @@ HLE_STDCALL(D3DDevice_Swap, 1) {
         uint32_t i = Dev(kDevSwapCount) & 1;
         if (Dev(XDK_CDevice_GammaPending + i * 4) == 1) {
             SetDev(XDK_CDevice_GammaPending + i * 4, 0);
-            g_backend->SetGamma(static_cast<const uint8_t*>(HostPtr(kDevice + XDK_CDevice_GammaRamps + i * 0x300)));
+            ShowRamp(static_cast<const uint8_t*>(HostPtr(kDevice + XDK_CDevice_GammaRamps + i * 0x300)));
         }
     }
+    if (g_ramp_have && g_ramp_shown != d3d::g_title_ramp) ShowRamp(nullptr);  // the option changed
     kernel::MarkFrameThread();
     if (g_backend) {
         gpu::ShotAtFrame();
@@ -1590,6 +1626,7 @@ int g_replaying = 0;
 uint32_t g_va_addr[16] = {}, g_va_fmt[16] = {};
 bool g_va_replay = false;
 void (*g_guest_draw)(const gpu::State& s) = nullptr;  // d3d8.h
+bool g_title_ramp = true;  // d3d8.h
 bool (*g_guest_skip_draw)(const gpu::State& s) = nullptr;
 }  // namespace d3d
 uint64_t g_last_draw_gen = ~0ull;
@@ -2112,8 +2149,16 @@ void RecordDeferred(bool note) {
     if (note && g_record_deferred.size() == count && !g_recordings.empty()) {
         Recorded r;
         r.deferred = true;
+        // The render states: those that changed. The texture stage states: all of them, as the draw saw them. On
+        // the console a recorded draw carries a stage's whole state (its addressing and filters, and every stage's
+        // colour and alpha operations) whenever the title touched the stage or set a texture, changed or not. With
+        // only the changes kept, a buffer recorded while its material was already in force held none of it, and ran
+        // later under whatever the draw before left: Prince of Persia: The Sands of Time's ground and debris took
+        // the prince's shadow pass's "colour from the texture factor" (black), clamped and unfiltered, for a
+        // second after a camera cut.
+        constexpr size_t kRs = gpu::kRsComplexFirst - gpu::kRsDeferredFirst;
         for (size_t i = 0; i < count; i++)
-            if (now[i] != g_record_deferred[i]) r.raw.insert(r.raw.end(), {at(i), now[i]});
+            if (i >= kRs || now[i] != g_record_deferred[i]) r.raw.insert(r.raw.end(), {at(i), now[i]});
         if (!r.raw.empty()) g_recordings.back().push_back(std::move(r));
     }
     g_record_deferred.swap(now);
