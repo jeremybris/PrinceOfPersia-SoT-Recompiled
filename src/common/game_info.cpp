@@ -6,6 +6,7 @@
 namespace pop {
 void Ui(double fps);  // game/pop_menu.cpp
 extern uint32_t g_bloom;  // game/pop_bloom.cpp
+extern bool g_soft_focus;
 void BloomInit();
 void DebugPad(int port, input::Pad& pad);  // game/pop_debug.cpp: scripted presses for test runs, off otherwise
 // The game creates its device with a presentation interval of two vertical blanks (30 frames a second on the
@@ -33,7 +34,11 @@ const app::GameInfo app::kGame = {
                  "console drew it.\nHigh and Very High: the same bloom drawn at twice and four times the "
                  "resolution, which is steadier and less blocky.",
                  nullptr, &pop::g_bloom, nullptr, 0, 0, {"off", "original", "high", "very_high"}, nullptr, nullptr,
-                 {"Off", "Original", "High", "Very High"}}},
+                 {"Off", "Original", "High", "Very High"}},
+                {"graphics", "soft_focus", cfg::Type::Bool, "Soft focus",
+                 "The game lays a blurred copy of the picture over itself, for a soft, hazy look. Off: the picture "
+                 "is left sharp.",
+                 &pop::g_soft_focus}},
     .load = nullptr,                      // reads more from the settings file's toml::table
     .save = nullptr,                      // writes more into it
     .init = pop::Init,                   // after the settings load, before the window and boot
@@ -43,5 +48,5 @@ const app::GameInfo app::kGame = {
     .ui = pop::Ui,                         // the note that F10 / Back + Start open the recomp settings
     .pad = pop::DebugPad,                    // changes a polled pad
     .rumble = nullptr,                    // changes a rumble before it is set
-    .live_settings = {"graphics.bloom"},  // the game's settings the menu changes while playing
+    .live_settings = {"graphics.bloom", "graphics.soft_focus"},  // the game's settings the menu changes while playing
 };

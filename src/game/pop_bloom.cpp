@@ -4,7 +4,8 @@
 //   S -> 320x240 -> 160x120 -> 80x60 -> 40x30 -> 20x15 -> 10x7, each size blurred between two targets of its own,
 //   then two additive draws (blend ONE, ONE) over S: one reading the 10x7 target first, one the 160x120 target.
 // A second effect follows, a soft focus: S -> 320x240 (the same target) -> 160x120 -> 80x60, blended over S by alpha.
-// It is not bloom and is left alone.
+// It is not bloom: [graphics] soft_focus = false leaves out its draw over S (an alpha blend, SRC_ALPHA and
+// INV_SRC_ALPHA, of a texture that is one of the small targets).
 //
 // Nothing here knows the targets' addresses: they are found each frame from the draws themselves. A draw into the
 // scene's target that adds (ONE, ONE) a texture which is one of the small targets is a bloom draw; the targets that
@@ -28,6 +29,7 @@
 
 namespace pop {
 uint32_t g_bloom = 0;  // 0 off, 1 original, 2 high, 3 very high
+bool g_soft_focus = true;
 
 namespace {
 std::mutex g_mu;
@@ -72,6 +74,10 @@ bool Draw(const gpu::State& s) {
         }
         return g_bloom == 0;
     }
+    // the soft focus: a small target blended over the scene by alpha
+    const bool soft = s.simple[0x304 / 4] && s.simple[0x344 / 4] == 0x302 && s.simple[0x348 / 4] == 0x303 && tex &&
+                      from.count(tex);
+    if (soft) LOG_FIRST(1, "pop: the soft focus draw is %s", g_soft_focus ? "made" : "left out");
     if (!found.empty()) {
         // the first draw to the scene after the bloom's: the frame's bloom targets are known
         std::lock_guard<std::mutex> lock(g_mu);
@@ -83,7 +89,7 @@ bool Draw(const gpu::State& s) {
         found.clear();
         from.clear();
     }
-    return false;
+    return soft && !g_soft_focus;
 }
 
 // on the render thread: the bloom's targets at the option's size
