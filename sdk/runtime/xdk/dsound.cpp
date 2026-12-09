@@ -1262,6 +1262,10 @@ BUFFER(GetStatus, 2) {
 }
 BUFFER(GetCurrentPosition, 3) {
     uint32_t p = BytesOf(v, uint32_t(v.pos));
+    // the mixer wraps a looping buffer at the start of its next block, so until then the position can stand at the loop's
+    // end: report it wrapped, as the console does (never the buffer's size). Prince of Persia: The Sands of Time fills
+    // its music buffer by this position, and took the end for a whole buffer played, skipping through the music
+    if (v.looping && v.loop_len && p >= v.loop_start + v.loop_len) p = v.loop_start + (p - v.loop_start) % v.loop_len;
     if (a[1]) W32(a[1], p);
     if (a[2]) W32(a[2], v.play_len ? (p + BytesOf(v, 64 * 4)) % v.play_len : 0);
     return 0;
