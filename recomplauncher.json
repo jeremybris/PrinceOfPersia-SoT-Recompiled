@@ -65,7 +65,7 @@
     },
     {
       "id": "widescreen", "label": "Widescreen", "group": "Display",
-      "help": "A wider view of the 3D world, as the console gave a widescreen TV. Menus and the HUD are stretched, as they were there. Off is the original 4:3 picture.",
+      "help": "A wider view of the 3D world on a wide screen. Off is the original 4:3 picture, with bars at the sides.",
       "choices": [
         { "label": "Off", "set": { "graphics/widescreen": "false" } },
         { "label": "On", "set": { "graphics/widescreen": "true" } }
@@ -157,6 +157,26 @@
         { "label": "Off", "set": { "graphics/soft_focus": "false" } }
       ],
       "defaults": { "graphics/soft_focus": "true" }
+    },
+    {
+      "id": "console_contrast", "label": "Console contrast", "group": "Graphics",
+      "help": "The console darkened the picture's shadows on its way to the television. On is as the console showed it, with deep shadows that can hide dark things. Off is the picture as the game drew it.",
+      "choices": [
+        { "label": "Off", "set": { "graphics/console_contrast": "false" } },
+        { "label": "On", "set": { "graphics/console_contrast": "true" } }
+      ],
+      "defaults": { "graphics/console_contrast": "false" }
+    },
+    {
+      "id": "movie_display", "label": "Movie display", "group": "Graphics",
+      "help": "Fit fills a wide screen with the middle of the movie. Stretch stretches the whole frame. 4:3 is the movie as on the console, with bars at the sides. Zoom is as Fit, and movies made for 4:3 fill the width too.",
+      "choices": [
+        { "label": "Fit", "set": { "graphics/movie_display": "\"fit\"" } },
+        { "label": "Stretch", "set": { "graphics/movie_display": "\"stretch\"" } },
+        { "label": "4:3", "set": { "graphics/movie_display": "\"4:3\"" } },
+        { "label": "Zoom", "set": { "graphics/movie_display": "\"zoom\"" } }
+      ],
+      "defaults": { "graphics/movie_display": "\"fit\"" }
     },
     {
       "id": "hdr", "label": "HDR", "group": "HDR",
