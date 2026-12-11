@@ -9,7 +9,8 @@
       "label": "Your copy of Prince of Persia: The Sands of Time for Xbox, USA release: its disc image (.iso), or its folder with default.xbe.",
       "help": "The game is read from where it is. Nothing is copied.",
       "formats": [{ "type": "file", "extensions": ["iso"] }, { "type": "folder" }],
-      "check": { "file": "default.xbe", "xdvdfs": "default.xbe" }
+      "check": { "file": "default.xbe", "xdvdfs": "default.xbe" },
+      "dumps": [{ "name": "USA", "size": 2500657152, "crc32": "aec6e783" }]
     }
   ],
   "start": {
