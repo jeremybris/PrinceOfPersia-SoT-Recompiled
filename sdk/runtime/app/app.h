@@ -155,6 +155,9 @@ struct Settings {
 Settings& Get();
 void Load();  // a settings file that is not TOML ends the run (kExitBadSettings); a missing one is made with defaults
 void Save();
+// every setting back to its value on a fresh install (the values before the settings file was read): in memory, for
+// the caller to save. The settings it changed, as "section.key".
+std::vector<std::string> ResetSettings();
 void LogSettings();  // every setting, as the settings file has them
 std::vector<cfg::Desc> SettingsList();  // every setting the file holds, the host's and the game's
 std::filesystem::path SettingsFile();   // --config, or GameInfo::settings beside the exe

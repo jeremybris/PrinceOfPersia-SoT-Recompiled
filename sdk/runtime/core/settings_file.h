@@ -39,6 +39,8 @@ std::string ValueText(const Desc& d);
 // Values out of range or not among the choices are ignored.
 // old_layout, when given, is set for a file that still uses an older top-level key (worth writing again).
 bool Read(const std::string& path, const std::vector<Desc>& list, std::string& error, bool* old_layout = nullptr);
+// the same from the file's text (as Text gives it) instead of a file; false for text that is not TOML
+bool ReadText(const std::string& text, const std::vector<Desc>& list);
 // the file as Write would make it, keeping what other (unknown) keys `previous` holds
 std::string Text(const std::vector<Desc>& list, const std::string& previous = {});
 // header: comment lines ("# ...") written above the settings, each time

@@ -25,6 +25,8 @@ namespace {
 
 std::wstring Wide(const std::string& s) { return std::wstring(s.begin(), s.end()); }
 
+std::string g_defaults;  // the settings as a fresh install has them, as the file's text: taken before the file is read
+
 }  // namespace
 
 Settings& Get() {
@@ -47,6 +49,7 @@ void Load() {
     // online co-op: this PC's own settings say whether to host or join; then the PCs connect and player 2 gets player
     // 1's settings and saves, which are what is read below
     static bool prepared = [] {
+        g_defaults = cfg::Text(SettingsList());
         std::string e;
         cfg::Read(SettingsFile().string(), SettingsList(), e);
         netplay::Prepare();
@@ -80,6 +83,18 @@ void Load() {
 void Save() {
     if (!cfg::Write(SettingsFile().string(), SettingsList()))
         LOGW("settings: could not write %s", SettingsFile().string().c_str());
+}
+
+std::vector<std::string> ResetSettings() {
+    std::vector<std::string> changed;
+    if (g_defaults.empty()) return changed;
+    const std::vector<cfg::Desc> list = SettingsList();
+    std::vector<std::string> before;
+    for (const cfg::Desc& d : list) before.push_back(cfg::ValueText(d));
+    if (!cfg::ReadText(g_defaults, list)) return changed;
+    for (size_t i = 0; i < list.size(); i++)
+        if (cfg::ValueText(list[i]) != before[i]) changed.push_back(std::string(list[i].section) + "." + list[i].key);
+    return changed;
 }
 
 void LogSettings() {

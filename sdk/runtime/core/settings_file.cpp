@@ -203,6 +203,18 @@ bool Read(const std::string& path, const std::vector<Desc>& list, std::string& e
     return true;
 }
 
+bool ReadText(const std::string& text, const std::vector<Desc>& list) {
+    toml::table t;
+    try {
+        t = toml::parse(text);
+    } catch (...) {
+        return false;
+    }
+    for (const Desc& d : list)
+        if (const toml::node* n = t[d.section][d.key].node()) Apply(d, *n);
+    return true;
+}
+
 std::string Text(const std::vector<Desc>& list, const std::string& previous) {
     toml::table old;
     if (!previous.empty()) {

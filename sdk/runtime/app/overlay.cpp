@@ -58,6 +58,7 @@ std::atomic<bool> g_feed_fresh{true};
 std::atomic<uint8_t> g_shoulders{0};   // FeedPads: LB (1) / RB (2) held on any controller
 bool g_b_was = false;
 bool g_ctrl_open = false;              // Control: its list is open (the row stays lit)
+bool g_test_reset = false;             // XBE_MENU_RESET=1 (testing): Default is chosen and confirmed as the menu first shows, and the menu closes
 int g_first_page = 0;  // XBE_MENU_PAGE: the page shown first (pictures of each)  // FeedPads: what is held as the menu opens is not a press in it
 constexpr float kFontPixels = 48.0f;  // the atlas size; drawn smaller with UiScale
 
@@ -525,6 +526,7 @@ bool OverlayMessage(void* hwnd, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_
 void OverlayInit() {
     // XBE_MENU_OPEN=1: the menu open from the first frame (a picture of it for testing, without pressing anything)
     if (const char* e = std::getenv("XBE_MENU_OPEN"); e && *e == '1') g_open = true;
+    if (const char* e = std::getenv("XBE_MENU_RESET"); e && *e == '1') g_test_reset = true;
     if (const char* e = std::getenv("XBE_MENU_PAGE"); e && *e >= '0' && *e <= '3') g_first_page = *e - '0';
     ImGuiIO& io = ImGui::GetIO();
     ImFontConfig fc;
@@ -687,7 +689,7 @@ void DrawOverlay(double) {
     const ImVec2 la(x0, body_top), lb2(x1 - right_w - gap, body_bot), ra(x1 - right_w, body_top), rb2(x1, body_bot);
     look::Panel(dl, la, lb2, L);
     const float btn_h = 68 * u, btn_gap = 16 * u;
-    const ImVec2 da(ra.x, ra.y), db(rb2.x, rb2.y - 2 * btn_h - 2 * btn_gap - 12 * u);
+    const ImVec2 da(ra.x, ra.y), db(rb2.x, rb2.y - 3 * btn_h - 3 * btn_gap - 12 * u);
     look::Panel(dl, da, db, L);
 
     const cfg::Desc* about = nullptr;  // the setting the cursor or the mouse is on: its help on the right
@@ -855,10 +857,30 @@ void DrawOverlay(double) {
         dl->PopClipRect();
     }
     // the buttons
-    ImGui::SetCursorScreenPos(ImVec2(ra.x, rb2.y - 2 * btn_h - btn_gap));
+    ImGui::SetCursorScreenPos(ImVec2(ra.x, rb2.y - 3 * btn_h - 2 * btn_gap));
     if (look::Button(L, "Back to the game", ImVec2(right_w, btn_h), true)) Close();
-    ImGui::SetCursorScreenPos(ImVec2(ra.x, rb2.y - btn_h));
+    ImGui::SetCursorScreenPos(ImVec2(ra.x, rb2.y - 2 * btn_h - btn_gap));
     if (look::Button(L, "Quit the game", ImVec2(right_w, btn_h), false)) ImGui::OpenPopup("##quit");
+    ImGui::SetCursorScreenPos(ImVec2(ra.x, rb2.y - btn_h));
+    if (look::Button(L, "Default", ImVec2(right_w, btn_h), false)) ImGui::OpenPopup("##default");
+    // every setting back to a fresh install's: those of all pages, and the ones only the launcher shows
+    auto reset = [&] {
+        const std::vector<std::string> changed = ResetSettings();
+        for (const cfg::Desc& d : SettingsList()) {
+            const std::string k = std::string(d.section) + "." + d.key;
+            if (std::find(changed.begin(), changed.end(), k) == changed.end()) continue;
+            if (k == "graphics.colour_look") gpu::g_colour_look = std::min(Get().colour_look, gpu::kColourLooks - 1);
+            if (kGame.setting_changed) kGame.setting_changed(d);
+            LOGR("menu: %s = %s (default)", k.c_str(), cfg::ValueText(d).c_str());
+        }
+        if (!changed.empty()) g_dirty = true;
+        LOGR("menu: settings reset to their defaults, %zu changed", changed.size());
+    };
+    if (g_test_reset) {
+        g_test_reset = false;
+        reset();
+        Close();
+    }
 
     // the hints along the bottom
     if (pad)
@@ -867,6 +889,30 @@ void DrawOverlay(double) {
     else
         look::Hints(dl, L, {{"Enter", "Choose"}, {"Esc", "Back to the game"}, {"PgUp", "Previous page"}, {"PgDn", "Next page"},
                             {"F10", "Close"}});
+
+    // the defaults: asked first
+    ImGui::SetNextWindowPos(ImVec2(vp->Pos.x + vp->Size.x * 0.5f, vp->Pos.y + vp->Size.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(700 * u, 290 * u), ImGuiCond_Always);
+    if (ImGui::BeginPopupModal("##default", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove)) {
+        ImDrawList* pl = ImGui::GetWindowDrawList();
+        const ImVec2 pa = ImGui::GetWindowPos(), pb(pa.x + 700 * u, pa.y + 290 * u);
+        look::Panel(pl, ImVec2(pa.x + 8 * u, pa.y + 16 * u), ImVec2(pb.x - 8 * u, pb.y - 8 * u), L);
+        look::Heading(pl, L, ImVec2(pa.x + 40 * u, pa.y + 40 * u), "Reset all settings?");
+        if (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)) ImGui::CloseCurrentPopup();   // B: keep them
+        pl->AddText(g_look.body, 30 * u, ImVec2(pa.x + 40 * u, pa.y + 96 * u), look::Text(0.9f),
+                    "Every recomp setting goes back to what it was when the game was first installed. Saved games are not touched.",
+                    nullptr, 620 * u);
+        const float bw = 250 * u, bh = 54 * u;
+        ImGui::SetCursorScreenPos(ImVec2(pa.x + 40 * u, pb.y - bh - 34 * u));
+        if (look::Button(L, "Reset", ImVec2(bw, bh), false)) {
+            reset();
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::SetCursorScreenPos(ImVec2(pb.x - bw - 40 * u, pb.y - bh - 34 * u));
+        if (look::Button(L, "Keep", ImVec2(bw, bh), true)) ImGui::CloseCurrentPopup();
+        if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere(-1);   // Keep: the safe one first
+        ImGui::EndPopup();
+    }
 
     // quitting: asked first
     ImGui::SetNextWindowPos(ImVec2(vp->Pos.x + vp->Size.x * 0.5f, vp->Pos.y + vp->Size.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
