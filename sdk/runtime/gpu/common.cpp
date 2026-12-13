@@ -679,6 +679,18 @@ ShaderChoice ClassifyShaders(const State& s, const Assembled& a, uint32_t count)
     sh.quad = count <= kQuadVertices && !s.rs[kRsZEnable];
     sh.fixed_transform = !sh.prog && !a.pretransformed;
     if (!sh.prog) sh.fk = MakeFixedKey(s);
+    // g_program_widen_lookups: drawn into the screen, the stages read projected (PROJECT2D) from a texture of the
+    // screen's own size in the format a target has (linear: coordinates in pixels); modes 1 to 3 are the projected ones
+    TextureDesc rt;
+    if (sh.prog && s.ps && g_program_widen_lookups && g_program_widen.load() != 0.0f && s.rt.header &&
+        DescribeSurface(s.rt, rt) && rt.width >= 640 && rt.width * 3 == rt.height * 4) {
+        const uint32_t modes = s.rs[kRsPsTextureModes];
+        for (int i = 0; i < 4; i++) {
+            TextureDesc d;
+            if (((modes >> (i * 5)) & 0x1F) - 1 > 2 || !s.textures[size_t(i)] || !Describe(s.textures[size_t(i)], d)) continue;
+            if (d.linear && d.width == rt.width && d.height == rt.height) sh.screen_tc |= uint8_t(1u << i);
+        }
+    }
     return sh;
 }
 
@@ -821,6 +833,7 @@ constexpr uint64_t kDeclarationSalt = 0x10000;    // fixed function seed, above 
 constexpr uint64_t kSpriteSalt = 0x5B7E0000;        // the SpriteHlsl variant, for point sprites
 constexpr uint64_t kPretransformedSalt = 0x5A5A;  // screen space fixed function vertices, apart from untransformed
 constexpr uint64_t kQuadSalt = 0xC3C30000;        // the QuadHlsl variant, apart from the plain shader
+constexpr uint64_t kScreenLookupSalt = 0x7C7C00000000;  // screen lookups narrowed with the position (screen_tc)
 
 uint64_t VertexKey(const State& s, const Assembled& a, const ShaderChoice& sh) {
     uint64_t seed = sh.prog ? s.vs->hash ^ a.regs : Hash(&s.vs_handle, 4, a.regs | kDeclarationSalt);
@@ -829,12 +842,26 @@ uint64_t VertexKey(const State& s, const Assembled& a, const ShaderChoice& sh) {
     if (sh.quad) vkey ^= kQuadSalt;
     if (!sh.prog) vkey = Hash(&sh.fk, sizeof(sh.fk), vkey);
     if (a.topology == Topology::Sprites) vkey ^= kSpriteSalt;
+    if (sh.screen_tc) vkey = Hash(&sh.screen_tc, 1, vkey ^ kScreenLookupSalt);
     return vkey;
 }
 
 std::string VertexHlsl(const State& s, const Assembled& a, const ShaderChoice& sh) {
     std::string src = sh.prog ? VertexProgramHlsl(s.vs->program, a.regs, a.decode)
                               : FixedVertexHlsl(a.regs, a.pretransformed, a.decode, sh.fk);
+    if (sh.prog && sh.screen_tc) {
+        // the lookups' x about the middle of the screen, as the position's is in the lines after (widen.x)
+        static const char kAt[] = "    bool is2d = oPos.w == 1;\n";
+        std::string add = "    if (widen.x != 0 && !is2d) {\n        float half_w = surf.x * 0.5;\n";
+        for (int i = 0; i < 4; i++)
+            if (sh.screen_tc >> i & 1) {
+                char line[160];
+                std::snprintf(line, sizeof line, "        oT%d.x = (oT%d.x - half_w * oT%d.w) * widen.x + half_w * oT%d.w;\n", i, i, i, i);
+                add += line;
+            }
+        add += "    }\n";
+        if (size_t at = src.find(kAt); at != std::string::npos) src.insert(at + sizeof(kAt) - 1, add);
+    }
     if (a.topology == Topology::Sprites) src = SpriteHlsl(std::move(src), sh.prog);
     return src;
 }

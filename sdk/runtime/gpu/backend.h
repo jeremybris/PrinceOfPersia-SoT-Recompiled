@@ -157,6 +157,11 @@ inline DrawObserver g_draw_observer = nullptr;
 // set by a game whose vertex programs carry their own projection: their 3D positions' x times this (4:3 / the frame's
 // shape for widescreen), 0 to leave them; fixed function projections go through g_projection_hook instead
 inline std::atomic<float> g_program_widen{0.0f};
+// set by a game that uses g_program_widen and whose programs look the screen up by position (water bending the scene
+// behind it): a program's projected lookup into a copy of the screen takes texture coordinates the program worked
+// out from its own, unnarrowed, position, so beside the 4:3 middle it read past the copy's edges and smeared them.
+// On: those coordinates are narrowed with the position (ClassifyShaders, VertexHlsl).
+inline bool g_program_widen_lookups = false;
 // set by a game: a free camera test (The Two Towers, TT_FREECAM). The 3D is turned in the vertex shader: each 3D
 // position back into the camera's view space (p11, p22: the projection's _11 and _22), turned by yaw and pitch
 // (radians) about a point pivot units in front of the camera (0: the camera itself), and projected again; depth as

@@ -90,6 +90,7 @@ void WideInit() {
     gpu::g_ortho_place = Place;
     gpu::g_ortho_place_programs = true;
     gpu::g_program_extent = Flat;
+    gpu::g_program_widen_lookups = true;  // water reads the scene behind it by screen position
     gpu::g_movie_shape = gpu::kMovie43;  // the films fill their 4:3 frame: "fit" shows all of it, with bars at the sides
     app::g_min_frame_aspect = 1.5f;  // a 16:10 or 3:2 screen is filled: the view is widened by the frame's own shape
 }

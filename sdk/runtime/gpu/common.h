@@ -68,6 +68,7 @@ struct ShaderChoice {
     bool fixed_transform = false;  // fixed function on untransformed vertices: the shader reads matrices and lights
     FixedKey fk;
     uint64_t vkey = 0;
+    uint8_t screen_tc = 0;  // a program's texture stages that look a copy of the screen up by position (g_program_widen_lookups)
 };
 ShaderChoice ClassifyShaders(const State& s, const Assembled& a, uint32_t count);
 // the program's hash, cached in the guest shader object
