@@ -27,7 +27,11 @@ void Init() {
     if (!std::getenv("XBE_SHADER_RECORD") && std::filesystem::exists(app::ExeDir() / "record-shaders.txt", ec))
         {
         const auto file = (app::ExeDir() / "shaders.seed").u8string();
+#ifdef _WIN32
         _putenv_s("XBE_SHADER_RECORD", reinterpret_cast<const char*>(file.c_str()));
+#else
+        setenv("XBE_SHADER_RECORD", reinterpret_cast<const char*>(file.c_str()), 1);
+#endif
     }
     const char* e = std::getenv("POPSOT_BLANKS");
     d3d::g_swap_blanks = e ? uint32_t(std::atoi(e)) : 0;

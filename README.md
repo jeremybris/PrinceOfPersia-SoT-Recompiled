@@ -2,13 +2,14 @@
 
 <a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
-Work in progress native Windows port of the original Xbox release (USA, title 5553001D), made with
+Work in progress native Windows and Linux port of the original Xbox release (USA, title 5553001D), made with
 [XboxXBE-Recomp](https://github.com/TGP482/XboxXBE-Recomp) by TGP482. The SDK in `sdk/` is the copy from
 [Athelas](https://github.com/Shagg88/Athelas) (MIT), which adds XDK 5558 support. XDK symbols come from the SDK's
 signatures and [XbSymbolDatabase](https://github.com/Cxbx-Reloaded/XbSymbolDatabase).
 
 **How to play:** you need your own copy of the Xbox USA release, as a disc image (`.iso`) or as its extracted folder
-with `default.xbe`. Put it in the `assets` folder beside `POPSoT.exe`, or pass it with `--game <path>`.
+with `default.xbe`. Put it in the `assets` folder beside `POPSoT.exe` (`POPSoT` on Linux), or pass it with
+`--game <path>`.
 [RecompLauncher](https://recomplauncher.com) sets it up from `recomplauncher.json`, which every release zip carries
 (`release.bat <version>` packs it). Settings, saves, logs, screenshots and the shader cache are kept beside the exe;
 `--data <folder>`, or `RECOMPLAUNCHER_DATA` in the environment, moves all of them to one folder.
@@ -60,6 +61,20 @@ These three fixes are in the runtime copy under `sdk/` (`runtime/xdk/d3d8.cpp`, 
 - The libraries are XDK 5558, but D3D8 (1.0.5558.4) lays its device out as 5849 does. `config/manual.toml` has the
   evidence; `tools/make_config.py` writes `xdk = 5849` for the layout.
 - The game is the Jade engine: one archive (`prince.bf`), movies as Bink (`VIDEO/*.int`).
+
+## Linux
+
+The Linux build is the same game on an SDL window, with Vulkan as its only renderer (Vulkan 1.2, x86-64, glibc 2.35
+or newer: Ubuntu 22.04, Debian 12, Fedora 36, SteamOS 3 and later). The window is SDL's (X11 or Wayland), sound goes
+through PipeWire, PulseAudio or ALSA, and controllers through SDL as on Windows. It is new: so far it has only been
+run on X11 with a software Vulkan driver, without a controller or a sound device. Run it as
+`./POPSoT --game <your .iso or folder>`; the options, the settings file, the recomp menu (F10) and the keys are the
+same as on Windows. HDR, the D3D12 renderer and Discord presence are Windows only. On a case-sensitive disk the game's
+folder can keep the names the disc has.
+
+`./build.sh` builds it (the packages it needs are listed at its top) and `./release.sh <version>` packs
+`POPSoT-<version>-Linux-x64.tar.gz`. The Linux host is `sdk/runtime/posix/`: `host_sdl.cpp` (window, events, the
+program's entry), `audio_sdl.cpp` (sound output) and `compat/` (the few Win32 names the shared code uses).
 
 ## Building
 

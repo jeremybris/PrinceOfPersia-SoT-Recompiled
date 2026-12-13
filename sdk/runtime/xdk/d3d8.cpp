@@ -520,6 +520,15 @@ HLE_STDCALL(Direct3D_CreateDevice, 6) {
     if (!g_backend) {
         g_backend = gpu::CreateBackend();
         bool ok = g_backend->Init(w, h);
+#ifndef _WIN32
+        // Linux: Vulkan is the only renderer; why it could not start goes to the log
+        if (!ok) {
+            const char* why = g_backend->InitError();
+            LOGE("vulkan: could not start: %s", why ? why : "no reason given");
+            app::Fail(app::kExitNoD3D12, L"Vulkan could not start. The game needs a graphics card and driver with Vulkan 1.2; "
+                                         L"updating the graphics driver may help. The log has the details.");
+        }
+#else
         if (!ok && app::Get().renderer == 1) {
             const char* why = g_backend->InitError();
             LOGR("vulkan: not used, Direct3D 12 instead: %s", why ? why : "it could not start");
@@ -550,6 +559,7 @@ HLE_STDCALL(Direct3D_CreateDevice, 6) {
                            : L"Neither Direct3D 12 nor Vulkan could start. Updating the graphics driver may help; the "
                              L"game needs a graphics card with Direct3D 12 or Vulkan 1.2. The log has the details.");
         }
+#endif
         if (RenderThread()) g_backend = gpu::CreateThreadedBackend(std::move(g_backend));
     }
     g_state = gpu::State{};

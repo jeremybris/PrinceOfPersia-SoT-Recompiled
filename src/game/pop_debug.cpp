@@ -18,10 +18,13 @@
 #include "kernel/kernel.h"
 #include "xdk/d3d8.h"
 
+#ifdef _WIN32
 #include <dbghelp.h>
 #pragma comment(lib, "dbghelp.lib")
+#endif
 
 namespace pop {
+#ifdef _WIN32  // the memory traps and the callers' names use Windows' own debugging calls
 // POPSOT_TRAP=<text, '.' for a NUL>: which recompiled functions read that text. Its pages are made unreadable; each
 // fault is noted, the page opened for one instruction, then closed again. Names are logged POPSOT_TRAP_FOR seconds on.
 namespace {
@@ -222,6 +225,7 @@ void WTrapTick() {
     }
 }
 }  // namespace
+#endif
 
 // POPSOT_PAD="3:start 9:a 9.5:down ...": controller presses at those seconds after the first poll, each held a moment
 // (up down left right start back a b x y), with or without the window in front: test runs that leave the keyboard
@@ -294,6 +298,8 @@ static void WhoDraw(const gpu::State& s) {
     if (g_who_state != 1) return;
     gpu::TextureDesc td{};
     if (!s.textures[0] || !gpu::Describe(s.textures[0], td) || td.data != g_who_tex) return;
+    std::string line;
+#ifdef _WIN32
     void* stack[14] = {};
     USHORT n = RtlCaptureStackBackTrace(1, 14, stack, nullptr);
     static bool sym = false;
@@ -303,7 +309,6 @@ static void WhoDraw(const gpu::State& s) {
         SymInitialize(proc, nullptr, TRUE);
         sym = true;
     }
-    std::string line;
     for (USHORT i = 0; i < n; i++) {
         char buf[sizeof(SYMBOL_INFO) + 256] = {};
         SYMBOL_INFO* si = reinterpret_cast<SYMBOL_INFO*>(buf);
@@ -312,6 +317,7 @@ static void WhoDraw(const gpu::State& s) {
         DWORD64 disp = 0;
         line += std::string(i ? " < " : "") + (SymFromAddr(proc, DWORD64(stack[i]), &disp, si) ? si->Name : "?");
     }
+#endif
     std::string t0, t1;
     char num[16];
     for (int i = 0; i < 32; i++) {
@@ -359,6 +365,7 @@ void DebugFrame() {
             if (*next) next++;
         }
     }
+#ifdef _WIN32  // (to the end: the traps and the memory scan)
     if (g_trap_on && std::chrono::steady_clock::now() - g_trap_since >
                          std::chrono::seconds(std::getenv("POPSOT_TRAP_FOR") ? std::atoi(std::getenv("POPSOT_TRAP_FOR")) : 4))
         TrapReport();
@@ -449,5 +456,6 @@ void DebugFrame() {
     TrapStart();
     LOGR("scan: done");
     logx::Flush();
+#endif
 }
 }  // namespace pop

@@ -82,6 +82,7 @@ endif()
 # lockstep mode (online co-op research, kernel/lockstep.h): generated code counts its loops for the scheduler. Off in
 # every normal build (the count costs speed); XBE_LOCKSTEP=1 at run time still has to turn the mode on.
 option(XBE_LOCKSTEP "Build with lockstep safepoints (online co-op research)" OFF)
+option(XBE_ASAN "Test build: AddressSanitizer on the runtime and the game's own sources" OFF)
 
 # Cross-compiling (an ARM64 build on an x64 PC): the tools must run on this machine, so they come from a build
 # for it, XBE_HOST_TOOLS = the folder holding its xbe_recomp and xbe_symbols
@@ -112,15 +113,30 @@ set(XBE_IMGUI_SOURCES
     ${imgui_SOURCE_DIR}/imgui_draw.cpp
     ${imgui_SOURCE_DIR}/imgui_tables.cpp
     ${imgui_SOURCE_DIR}/imgui_widgets.cpp
-    ${imgui_SOURCE_DIR}/backends/imgui_impl_win32.cpp
-    ${imgui_SOURCE_DIR}/backends/imgui_impl_dx12.cpp
     ${imgui_SOURCE_DIR}/backends/imgui_impl_vulkan.cpp)
+if(WIN32)
+    list(APPEND XBE_IMGUI_SOURCES ${imgui_SOURCE_DIR}/backends/imgui_impl_win32.cpp ${imgui_SOURCE_DIR}/backends/imgui_impl_dx12.cpp)
+else()
+    # Linux: the window is SDL's (runtime/posix), and so is the menu's input
+    list(APPEND XBE_IMGUI_SOURCES ${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp)
+    set_source_files_properties(${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp PROPERTIES INCLUDE_DIRECTORIES "${sdl3_SOURCE_DIR}/include")
+endif()
 # the Vulkan menu backend calls Vulkan through the functions gpu/vk_loader.cpp looks up (no vulkan-1.lib)
 set_source_files_properties(${imgui_SOURCE_DIR}/backends/imgui_impl_vulkan.cpp PROPERTIES COMPILE_DEFINITIONS IMGUI_IMPL_VULKAN_NO_PROTOTYPES)
 
 # the in-game menu reads the controllers through SDL (app/overlay.cpp), not the backend's XInput
 set_source_files_properties(${imgui_SOURCE_DIR}/backends/imgui_impl_win32.cpp PROPERTIES COMPILE_DEFINITIONS IMGUI_IMPL_WIN32_DISABLE_GAMEPAD)
 file(GLOB XBE_RUNTIME_SOURCES CONFIGURE_DEPENDS ${XBE_SDK_DIR}/runtime/*/*.cpp)
+if(WIN32)
+    list(FILTER XBE_RUNTIME_SOURCES EXCLUDE REGEX "/runtime/posix/")
+else()
+    # Linux: runtime/posix has the window, the program's start and the sound output (SDL3); the Windows ones, the
+    # Direct3D 12 renderer and its upscalers are left out. Vulkan draws.
+    list(FILTER XBE_RUNTIME_SOURCES EXCLUDE REGEX
+         "/runtime/(app/(main|splash|handover|discord|netplay_window|system_info)|audio/xaudio2|gpu/(d3d12|upscale))\\.cpp$")
+    file(GLOB XBE_POSIX_SOURCES CONFIGURE_DEPENDS ${XBE_SDK_DIR}/runtime/posix/*.cpp)
+    set_source_files_properties(${XBE_POSIX_SOURCES} PROPERTIES INCLUDE_DIRECTORIES "${sdl3_SOURCE_DIR}/include")
+endif()
 # SDL's headers go to the input code alone (it is linked LINK_ONLY), so the generated sources' compile line stays the same
 set_source_files_properties(${XBE_SDK_DIR}/runtime/core/input.cpp PROPERTIES INCLUDE_DIRECTORIES "${sdl3_SOURCE_DIR}/include")
 # glslang's headers likewise go to spirv.cpp alone (the kit records only the include folders of the recompiled code)
@@ -173,12 +189,20 @@ function(add_xbe_image target xbe config partitions game_dir)
             "VALUE \"InternalName\", \"${target}\"\nVALUE \"OriginalFilename\", \"${target}.exe\"\nEND\nEND\n"
             "BLOCK \"VarFileInfo\"\nBEGIN\nVALUE \"Translation\", 0x409, 1200\nEND\nEND\n")
     endif()
-    file(CONFIGURE OUTPUT ${XBE_RC} CONTENT "${rc}")
-    set_property(SOURCE ${XBE_RC} APPEND PROPERTY OBJECT_DEPENDS ${XBE_SDK_DIR}/runtime/app/app.manifest)
+    if(WIN32)
+        file(CONFIGURE OUTPUT ${XBE_RC} CONTENT "${rc}")
+        set_property(SOURCE ${XBE_RC} APPEND PROPERTY OBJECT_DEPENDS ${XBE_SDK_DIR}/runtime/app/app.manifest)
+    else()
+        set(XBE_RC)
+    endif()
     add_executable(${target} WIN32 ${XBE_RUNTIME_SOURCES} ${XBE_HOST_SOURCES} ${GAME_SOURCES} ${GEN_SOURCES} ${XBE_IMGUI_SOURCES} ${XBE_HASH} ${XBE_RC})
     add_dependencies(${target} recompile_${target})
     target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${XBE_SDK_DIR}/runtime ${GEN})
     target_include_directories(${target} SYSTEM PRIVATE ${imgui_SOURCE_DIR} ${XBE_SDK_DIR}/third_party/vulkan/include)
+    if(NOT WIN32)
+        # the few Win32 names the shared sources use (runtime/posix/compat/windows.h)
+        target_include_directories(${target} PRIVATE ${XBE_SDK_DIR}/runtime/posix/compat)
+    endif()
     target_compile_options(${target} PRIVATE -fno-strict-aliasing)
     target_compile_definitions(${target} PRIVATE UNICODE _UNICODE _CRT_SECURE_NO_WARNINGS)
     target_compile_definitions(${target} PRIVATE XBE_HAS_UPNP=1 MINIUPNP_STATICLIB)
@@ -202,11 +226,30 @@ else()
     set(xaudio xaudio2)
     set(extra)
 endif()
+if(WIN32)
+    set(system_libs iphlpapi d3d12 dxgi dxguid d3dcompiler ${xaudio} ole32 windowscodecs dbghelp winmm dwmapi ws2_32 ${extra})
+else()
+    set(system_libs dl pthread)
+endif()
 target_link_libraries(${target} PRIVATE tomlplusplus::tomlplusplus $<LINK_ONLY:SDL3::SDL3-static>
         $<LINK_ONLY:glslang::glslang> $<LINK_ONLY:glslang::SPIRV> $<LINK_ONLY:glslang::glslang-default-resource-limits>
-        $<LINK_ONLY:SPIRV-Tools-opt> $<LINK_ONLY:SPIRV-Tools-static> $<LINK_ONLY:libminiupnpc-static> iphlpapi d3d12 dxgi dxguid d3dcompiler ${xaudio} ole32 windowscodecs dbghelp winmm dwmapi ws2_32 ${extra})
+        $<LINK_ONLY:SPIRV-Tools-opt> $<LINK_ONLY:SPIRV-Tools-static> $<LINK_ONLY:libminiupnpc-static> ${system_libs})
     # lld keeps the recompiled weak functions overridable by the host ones
     target_link_options(${target} PRIVATE -fuse-ld=lld -g)
+    # the C++ library inside the program, so it starts on a distribution with an older one. libgcc stays the system's
+    # shared one: a guest thread ends through pthread_exit, which unwinds with that copy, and a second copy inside the
+    # program aborts there
+    if(NOT WIN32 AND NOT XBE_ASAN)
+        target_link_options(${target} PRIVATE -static-libstdc++)
+    endif()
+    # XBE_ASAN=ON (clang, a test build): the runtime's and the game's own sources checked by AddressSanitizer; the
+    # recompiled code is left as it is
+    if(XBE_ASAN)
+        set_property(SOURCE ${XBE_RUNTIME_SOURCES} ${XBE_HOST_SOURCES} ${GAME_SOURCES} APPEND PROPERTY COMPILE_OPTIONS
+                     -fsanitize=address -fno-omit-frame-pointer -g)
+        target_link_options(${target} PRIVATE -fsanitize=address)
+        message(STATUS "${target}: AddressSanitizer on the runtime (XBE_ASAN)")
+    endif()
     # profile-guided optimisation (clang): XBE_PGO=GEN builds a measuring program (it writes <target>-<pid>.profraw,
     # LLVM_PROFILE_FILE to choose); with pgo/<target>.profdata beside the port (llvm-profdata merge of those) and
     # XBE_PGO not OFF/GEN, the build uses it. The kit carries the profile, so a player's build uses it too.

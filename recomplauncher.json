@@ -14,11 +14,12 @@
     }
   ],
   "start": {
-    "program": ["POPSoT.exe"],
+    "program": ["POPSoT.exe", "POPSoT"],
     "args": ["--game", "{input:game}", "--no-dialogs"]
   },
   "system": {
-    "windows": { "version": "10", "graphics": { "d3d12": "11_0" } }
+    "windows": { "version": "10", "graphics": { "d3d12": "11_0" } },
+    "linux": { "glibc": "2.35", "graphics": { "vulkan": "1.2" } }
   },
   "config": [
     {

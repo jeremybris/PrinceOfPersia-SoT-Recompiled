@@ -104,6 +104,22 @@ void LogSettings() {
         if (!line.empty()) LOGR("  %s", line.c_str());
 }
 
+#ifndef _WIN32
+// Linux: the main screen alone for now, its desktop mode from the SDL window (posix/host_sdl.cpp)
+namespace posix {
+void DesktopMode(uint32_t& width, uint32_t& height);
+}
+const std::vector<std::string>& ScreenNames() {
+    static const std::vector<std::string> names{"main"};
+    return names;
+}
+void* ScreenMonitor() { return nullptr; }
+Mode Desktop() {
+    Mode m{1280, 720};
+    posix::DesktopMode(m.width, m.height);
+    return m;
+}
+#else
 namespace {
 
 // "\\.\DISPLAY2" as the setting names it: DISPLAY2
@@ -168,6 +184,7 @@ Mode Desktop() {
         return {dm.dmPelsWidth, dm.dmPelsHeight};
     return {uint32_t(GetSystemMetrics(SM_CXSCREEN)), uint32_t(GetSystemMetrics(SM_CYSCREEN))};
 }
+#endif
 
 Mode Output() {
     const Settings& s = Get();

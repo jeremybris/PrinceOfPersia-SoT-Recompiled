@@ -715,7 +715,11 @@ bool ReadSeedString(FILE* f, std::string& out) {
 
 std::vector<SeedShader> ReadShaderSeed(const std::filesystem::path& file) {
     std::vector<SeedShader> v;
+#ifdef _WIN32
     FILE* f = _wfopen(file.c_str(), L"rb");
+#else
+    FILE* f = std::fopen(file.c_str(), "rb");
+#endif
     if (!f) return v;
     char magic[4];
     if (std::fread(magic, 4, 1, f) == 1 && !std::memcmp(magic, "ASS1", 4)) {
