@@ -1,4 +1,6 @@
 #include <cstdlib>
+#include <filesystem>
+#include <system_error>
 
 #include "app/app.h"
 #include "xdk/d3d8.h"
@@ -18,6 +20,15 @@ const bool kRampDefault = (d3d::g_title_ramp = false);
 // console) and steps its world by 1/30 s a frame. Here the step follows the real frame time instead (hooks.cpp,
 // sub_000DB740), so no wait is needed; POPSOT_BLANKS=2 with POPSOT_FIXED_STEP=1 is the console's pace.
 void Init() {
+    // Shader recording for the release's seed: with a file named record-shaders.txt beside the exe, every shader the
+    // game uses is added to shaders.seed there (the runtime's XBE_SHADER_RECORD), the list a later start compiles
+    // ahead. Played through the game, that file and the shader cache's pipelines.bin (as pipelines.seed) go in a release.
+    std::error_code ec;
+    if (!std::getenv("XBE_SHADER_RECORD") && std::filesystem::exists(app::ExeDir() / "record-shaders.txt", ec))
+        {
+        const auto file = (app::ExeDir() / "shaders.seed").u8string();
+        _putenv_s("XBE_SHADER_RECORD", reinterpret_cast<const char*>(file.c_str()));
+    }
     const char* e = std::getenv("POPSOT_BLANKS");
     d3d::g_swap_blanks = e ? uint32_t(std::atoi(e)) : 0;
     BloomInit();

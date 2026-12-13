@@ -79,6 +79,40 @@ X86_FUNC(sub_000DB740) {
     __imp__sub_000DB740(ctx, base);
 }
 
+// ---- water ripples keep the console's size at any frame rate
+// sub_000525A0 steps one water surface's ripples once a frame (the surface in its first argument; the step is
+// 0x7654e0 in seconds, at most 1/30). Each grid point's speed gains the pull of its neighbours times the step, its
+// height gains the speed times the step: that part follows the step. Two parts do not: the speed is multiplied by the
+// surface's damping (+0x0c, 0.97; +0x28 far from the camera) once a step, not once a 30th of a second, and the drops
+// that keep still water moving (+0x1c, a push given for one step) move the water by the push times the step. At 144
+// frames a second the ripples were an eighth of the console's and the water, which is drawn only by how its ripples
+// bend the scene behind it, could not be seen. For the call the damping is raised to the power of (step / a 30th)
+// and the drops' push is scaled by (a 30th / step). POPSOT_WATER_STEP=1 leaves the game's own values.
+X86_EXTERN_FUNC(__imp__sub_000525A0);
+X86_FUNC(sub_000525A0) {
+    static const bool keep = std::getenv("POPSOT_WATER_STEP") != nullptr;
+    const uint32_t water = R32(ctx.esp + 4);
+    int64_t us;
+    std::memcpy(&us, ::kernel::HostPtr(0x7654e0), 8);
+    const double part = double(us) * 1e-6 * 30;  // the step in 30ths of a second
+    if (keep || !water || part <= 0 || part >= 0.999) {
+        __imp__sub_000525A0(ctx, base);
+        return;
+    }
+    auto get = [&](uint32_t at) { float v; std::memcpy(&v, ::kernel::HostPtr(water + at), 4); return v; };
+    auto put = [&](uint32_t at, float v) { std::memcpy(::kernel::HostPtr(water + at), &v, 4); };
+    const float damp = get(0x0C), drop = get(0x1C), far_damp = get(0x28);
+    if (damp > 0 && damp < 1) put(0x0C, float(std::pow(double(damp), part)));
+    if (far_damp > 0 && far_damp < 1) put(0x28, float(std::pow(double(far_damp), part)));
+    put(0x1C, float(drop / part));
+    LOG_FIRST(1, "pop: water ripples keep the console's size (step %.4f s: damping %.3f to %.4f, drops x%.2f)",
+              double(us) * 1e-6, damp, get(0x0C), 1 / part);
+    __imp__sub_000525A0(ctx, base);
+    put(0x0C, damp);
+    put(0x1C, drop);
+    put(0x28, far_damp);
+}
+
 // ---- start-up movies skipped
 // sub_0002F540 runs once a frame while a movie plays (0x758538: playing, 0x758550: its name, 0x758548: may be skipped,
 // 0x758594: the time it began, 0x758c80: now). After a short wait it asks sub_000DC5A0 (button in ecx, pad in edx)
