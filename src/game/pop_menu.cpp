@@ -48,11 +48,13 @@ struct List_ {
     std::initializer_list<uint32_t> ids;
     const char* label;  // the new row, below the last
     bool quit;          // it closes the game; else it opens the recomp's settings
+    const char* french = nullptr;   // the row in the game's other languages ([game] language); null keeps label
+    const char* spanish = nullptr;
 };
 const List_ kLists[] = {
     {"Options", {1, 45, 3, 4}, "Recomp", false},                  // Sound, Display, Camera, Controller
-    {"main menu", {3, 4, 6, 56, 10}, "Quit Game", true},          // Start New Game, Load Saved Game, Options, Xbox Live, Extra Features
-    {"pause menu", {1, 2, 56, 6}, "Quit to Desktop", true},       // Continue, Options, Xbox Live, Quit (to the main menu)
+    {"main menu", {3, 4, 6, 56, 10}, "Quit Game", true, "Quitter le jeu", "Salir del juego"},  // Start New Game, Load Saved Game, Options, Xbox Live, Extra Features
+    {"pause menu", {1, 2, 56, 6}, "Quit to Desktop", true, "Quitter vers le bureau", "Salir al escritorio"},  // Continue, Options, Xbox Live, Quit (to the main menu)
 };
 
 struct Added {
@@ -176,8 +178,11 @@ void Add(uint32_t menu) {
     uint32_t block = mem::AllocSystem(0x800);
     if (!block) return;
     std::memset(kernel::g_base + block, 0, 0x800);
+    // in the language the game itself is in (the console's numbers: 4 French, 5 Spanish)
+    const uint32_t language = app::ConsoleLanguage();
+    const char* words = language == 4 && list->french ? list->french : language == 5 && list->spanish ? list->spanish : list->label;
     uint32_t label = mem::AllocSystem(32);
-    std::memcpy(kernel::g_base + label, list->label, std::strlen(list->label) + 1);
+    std::memcpy(kernel::g_base + label, words, std::min<size_t>(std::strlen(words), 31) + 1);
     uint32_t at = block;
     uint32_t row = Copy(at, ctrl, kRowSize);
     uint32_t group = Copy(at, R32(ctrl + 0x9C), kSmall);

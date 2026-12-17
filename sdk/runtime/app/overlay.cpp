@@ -122,7 +122,7 @@ bool IsLive(const cfg::Desc& d) {
 
 // settings the menu also shows although they wait for the next start: the window is made and the game reads the
 // console's widescreen flag once, as it starts
-constexpr const char* kNextStart[] = {"display.mode", "display.resolution", "graphics.widescreen", "graphics.hdr"};
+constexpr const char* kNextStart[] = {"display.mode", "display.resolution", "graphics.widescreen", "graphics.hdr", "game.language"};
 bool IsNextStart(const cfg::Desc& d) {
     std::string k = std::string(d.section) + "." + d.key;
     for (const char* l : kNextStart)

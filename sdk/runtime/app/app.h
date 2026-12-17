@@ -123,6 +123,7 @@ struct Settings {
     // [controls]: for each Xbox button the game reads (A B X Y black white left trigger right trigger), the
     // controller button that presses it, as input::kSources; as on the Xbox by default
     uint32_t buttons[8] = {0, 1, 2, 3, 5, 4, 6, 7};
+    uint32_t language = 0;                 // [game] language: the place in kLanguages; the computer's own at the first start
     uint32_t speakers = 0;                 // [audio] speakers: 0 auto (5.1 when Windows' sound device is set up for it), 1 stereo, 2 5.1
     uint32_t movie_display = 0;            // movies: 0 fit (the middle 16:9, the default), 1 stretch, 2 4:3 (the console's frame), 3 zoom (4:3 movies fill the width too)
     uint32_t movie_sharpening = 75;        // 0 to 100, sharpening at the movie's own pixel size (75 by default, the player's choice)
@@ -158,6 +159,25 @@ void Save();
 // every setting back to its value on a fresh install (the values before the settings file was read): in memory, for
 // the caller to save. The settings it changed, as "section.key".
 std::vector<std::string> ResetSettings();
+
+// [game] language: the ten most spoken languages, in that order. The console told a game its dashboard language
+// (XC_LANGUAGE) and the game showed its own text in it when it had it. code is the console's number for the language,
+// 0 for one the console had no setting for: those, and the ones the game lacks (GameInfo::languages), are listed all
+// the same and play in English.
+struct Language {
+    const char* key;      // as the settings file stores it
+    const char* name;
+    const char* iso;      // ISO 639-1, as the computer's locale starts
+    uint32_t code;        // XC_LANGUAGE
+};
+inline constexpr Language kLanguages[10] = {
+    {"english", "English", "en", 1},     {"chinese", "Chinese", "zh", 8}, {"hindi", "Hindi", "hi", 0},
+    {"spanish", "Spanish", "es", 5},     {"french", "French", "fr", 4},   {"arabic", "Arabic", "ar", 0},
+    {"bengali", "Bengali", "bn", 0},     {"portuguese", "Portuguese", "pt", 9}, {"russian", "Russian", "ru", 0},
+    {"urdu", "Urdu", "ur", 0}};
+bool LanguageAvailable(uint32_t index);  // the console had it and the game does
+uint32_t ConsoleLanguage();              // XC_LANGUAGE for the chosen one, 1 (English) when it isn't available
+std::string SystemLocale();              // the computer's language as "fr-CA" or "fr_CA.UTF-8", empty when unknown
 void LogSettings();  // every setting, as the settings file has them
 std::vector<cfg::Desc> SettingsList();  // every setting the file holds, the host's and the game's
 std::filesystem::path SettingsFile();   // --config, or GameInfo::settings beside the exe
@@ -295,6 +315,9 @@ struct GameInfo {
     // the in-game menu: the game's settings (options) that take effect while playing, "section.key"; the host's
     // own are listed in overlay.cpp
     std::vector<const char*> live_settings;
+    // [game] language: the console languages (XC_LANGUAGE numbers, bit n for number n) the game has its text in;
+    // 0 when nobody has looked, and every language the console had is offered as available
+    uint32_t languages = 0;
     void (*save_settings)() = nullptr;                // the menu closed after a change: null saves the settings file
     void (*setting_changed)(const cfg::Desc&) = nullptr;  // the menu changed one, at once
     // the keyboard in the game's own menus: in_menus says when they are up (the front end, not a pause in a level);

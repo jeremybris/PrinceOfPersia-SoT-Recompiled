@@ -9,6 +9,9 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
+#include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <sstream>
 
@@ -49,6 +52,13 @@ void Load() {
     // online co-op: this PC's own settings say whether to host or join; then the PCs connect and player 2 gets player
     // 1's settings and saves, which are what is read below
     static bool prepared = [] {
+        // [game] language starts as the computer's own, when the game has it: a fresh install's value, so the menu's
+        // Default goes back to it too
+        const std::string locale = SystemLocale();
+        for (uint32_t i = 0; i < std::size(kLanguages); i++)
+            if (locale.size() >= 2 && locale.compare(0, 2, kLanguages[i].iso) == 0 && (locale.size() == 2 || !std::isalpha(uint8_t(locale[2]))) &&
+                LanguageAvailable(i))
+                Get().language = i;
         g_defaults = cfg::Text(SettingsList());
         std::string e;
         cfg::Read(SettingsFile().string(), SettingsList(), e);
@@ -72,6 +82,21 @@ void Load() {
         }
     }
     logx::SetLevel(int(Get().log_level));
+    // the language is taken from the computer at the first start only: a settings file without it yet (a new
+    // install, or one from before the setting) gets it written now, and from then on the file's own word stands,
+    // whatever the computer's language becomes
+    bool has_language = false;
+    if (!fresh) {
+        try {
+            has_language = toml::parse_file(file.string())["game"]["language"].is_string();
+        } catch (...) {
+        }
+    }
+    if (!has_language && netplay::SessionSettings().empty() && !Args().version && !Args().describe) {
+        LOGR("settings: language %s, from the computer's (%s)", kLanguages[Get().language].key,
+             SystemLocale().empty() ? "unknown" : SystemLocale().c_str());
+        Save();
+    }
     // a launcher's new settings file starts with every setting at its default; an older flat file is written again
     // in sections at once, its values kept, so a launcher finds the layout it edits
     if ((fresh && !Args().config.empty()) || old_layout) {
@@ -105,6 +130,14 @@ void LogSettings() {
 }
 
 #ifndef _WIN32
+// the first of LC_ALL, LC_MESSAGES and LANG that names a language ("C" and "POSIX" name none)
+std::string SystemLocale() {
+    for (const char* name : {"LC_ALL", "LC_MESSAGES", "LANG"}) {
+        const char* v = std::getenv(name);
+        if (v && *v && std::strcmp(v, "C") != 0 && std::strcmp(v, "POSIX") != 0 && std::strncmp(v, "C.", 2) != 0) return v;
+    }
+    return {};
+}
 // Linux: the main screen alone for now, its desktop mode from the SDL window (posix/host_sdl.cpp)
 namespace posix {
 void DesktopMode(uint32_t& width, uint32_t& height);
@@ -120,6 +153,14 @@ Mode Desktop() {
     return m;
 }
 #else
+// the language Windows shows its own text in ("fr-CA")
+std::string SystemLocale() {
+    wchar_t name[LOCALE_NAME_MAX_LENGTH] = {};
+    if (!LCIDToLocaleName(MAKELCID(GetUserDefaultUILanguage(), SORT_DEFAULT), name, LOCALE_NAME_MAX_LENGTH, 0)) return {};
+    std::string s;
+    for (const wchar_t* p = name; *p; p++) s += char(*p);
+    return s;
+}
 namespace {
 
 // "\\.\DISPLAY2" as the setting names it: DISPLAY2

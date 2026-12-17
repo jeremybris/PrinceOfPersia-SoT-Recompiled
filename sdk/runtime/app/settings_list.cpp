@@ -14,7 +14,37 @@ std::vector<const char*> ScreenChoices() {
     for (const std::string& n : ScreenNames()) c.push_back(n.c_str());
     return c;
 }
+// "Hindi (not available)" for a language the console or the game lacks; kept for as long as the program runs
+const std::vector<const char*>& LanguageLabels() {
+    static const std::vector<std::string> text = [] {
+        std::vector<std::string> t;
+        for (uint32_t i = 0; i < std::size(kLanguages); i++)
+            t.push_back(std::string(kLanguages[i].name) + (LanguageAvailable(i) ? "" : " (not available)"));
+        return t;
+    }();
+    static const std::vector<const char*> labels = [] {
+        std::vector<const char*> l;
+        for (const std::string& s : text) l.push_back(s.c_str());
+        return l;
+    }();
+    return labels;
+}
+std::vector<const char*> LanguageKeys() {
+    std::vector<const char*> k;
+    for (const Language& l : kLanguages) k.push_back(l.key);
+    return k;
+}
 }  // namespace
+
+bool LanguageAvailable(uint32_t index) {
+    if (index >= std::size(kLanguages) || !kLanguages[index].code) return false;
+    return !kGame.languages || (kGame.languages >> kLanguages[index].code & 1);
+}
+
+uint32_t ConsoleLanguage() {
+    const uint32_t i = Get().language;
+    return LanguageAvailable(i) ? kLanguages[i].code : 1;
+}
 
 // the host's settings, then the game's; the defaults are the values here before Load
 std::vector<cfg::Desc> SettingsList() {
@@ -268,6 +298,11 @@ std::vector<cfg::Desc> SettingsList() {
                      "Another Discord application id to show instead of the game's own; empty uses the game's.",
                      nullptr, nullptr, &s.discord_app_id});
     }
+    l.push_back({"game", "language", Type::Choice, "Language",
+                 "The language the game is told the console is set to, as the Xbox dashboard's language was: the game "
+                 "shows its own text in it when it has it. A language marked not available plays in English. Takes "
+                 "effect when the game starts.",
+                 nullptr, &s.language, nullptr, 0, 0, LanguageKeys(), nullptr, nullptr, LanguageLabels()});
     // [keyboard]: on by default, it changes nothing for a controller
     l.push_back({"keyboard", "enabled", Type::Bool, "Keyboard and mouse",
                  "Play with the keyboard and mouse as well as a controller. The keys work like the controller's "

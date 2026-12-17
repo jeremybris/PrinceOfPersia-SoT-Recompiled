@@ -35,6 +35,13 @@ by git.
   dirty-state flushes of functions the runtime does not replace) is approximated.
 - The three start-up movies (`ubisoft.int`, `bink.int`, `intro.int`) are skipped (`src/game/hooks.cpp`); set
   `POPSOT_INTROS=1` in the environment to play them. Other movies play as usual.
+- Language: the game takes its language from the console's, as on the Xbox, and the recomp menu's Game page sets it
+  (`[game] language`, at the next start). The list is the ten most spoken languages: English, Chinese, Hindi,
+  Spanish, French, Arabic, Bengali, Portuguese, Russian, Urdu. This disc has English, French and Spanish; the others
+  are listed as not available and play in English. At the first start the setting is taken from the computer's own
+  language (Windows' display language; `LC_ALL`, `LC_MESSAGES` or `LANG` on Linux) and written to the settings file;
+  after that only the menu or the file changes it. `XBE_LANGUAGE=<1-9>` in the environment sets the console's
+  language number directly, for testing.
 - Recomp settings menu: F10, or Back + Start on a controller, opens it over the game anywhere (a note says so for
   the first seconds of each run). Its Picture page has display mode, resolution and widescreen (these three at
   the next start; HDR too, `[graphics] hdr`, for a screen with Windows HDR on, with sliders for paper white,

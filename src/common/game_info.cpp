@@ -75,4 +75,5 @@ const app::GameInfo app::kGame = {
     .pad = pop::DebugPad,                    // changes a polled pad
     .rumble = nullptr,                    // changes a rumble before it is set
     .live_settings = {"graphics.bloom", "graphics.soft_focus", "graphics.console_contrast"},  // the game's settings the menu changes while playing
+    .languages = 1u << 1 | 1u << 4 | 1u << 5,  // the USA disc has English, French and Spanish (console languages 1, 4, 5)
 };

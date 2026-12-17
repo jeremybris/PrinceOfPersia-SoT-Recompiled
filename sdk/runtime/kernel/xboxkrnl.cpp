@@ -1447,6 +1447,17 @@ KERNEL_EXPORT(29, ExSaveNonVolatileSetting, 4) {
 // settings and hardware
 
 // widescreen (a 4:3 output plays the console's 4:3), 480p
+// XC_LANGUAGE, the dashboard's language: [game] language. XBE_LANGUAGE=<number> for testing (1 English, 2 Japanese,
+// 3 German, 4 French, 5 Spanish, 6 Italian, 7 Korean, 8 Chinese, 9 Portuguese)
+static uint32_t LanguageCode() {
+    static const uint32_t v = [] {
+        const char* e = std::getenv("XBE_LANGUAGE");
+        uint32_t code = e ? uint32_t(std::strtoul(e, nullptr, 10)) : app::ConsoleLanguage();
+        LOGR("kernel: console language %u", code);
+        return code;
+    }();
+    return v;
+}
 static uint32_t VideoFlags() { return (app::Widescreen() ? 0x00010000 : 0) | 0x00080000; }
 // XC_AUDIO_FLAGS: the low word 0 stereo, 1 mono, 2 surround; 0x10000 AC3, 0x20000 DTS. The value the ports have
 // always given, unless XBE_AUDIO_FLAGS (hex) says another for a test
@@ -1467,7 +1478,7 @@ KERNEL_EXPORT(24, ExQueryNonVolatileSetting, 5) {
         // XC_MAX_OS: the user settings (EEPROM 0x60..0x15F), read by XAPI's GetTimeZoneInformation for local times
         uint8_t user[0x100] = {};
         HostTimeZone(user);
-        uint32_t settings[3] = {1, VideoFlags(), AudioFlags()};  // language, video, audio flags at +0x30
+        uint32_t settings[3] = {LanguageCode(), VideoFlags(), AudioFlags()};  // language, video, audio flags at +0x30
         std::memcpy(user + 0x30, settings, sizeof(settings));
         if (type_out) W32(type_out, 3);  // REG_BINARY
         if (value && len) std::memcpy(HostPtr(value), user, std::min<uint32_t>(len, sizeof(user)));
@@ -1479,7 +1490,7 @@ KERNEL_EXPORT(24, ExQueryNonVolatileSetting, 5) {
         return len >= sizeof(user) ? kSuccess : 0xC0000023;  // STATUS_BUFFER_TOO_SMALL
     }
     switch (index) {
-        case 7: v = 1; break;                      // XC_LANGUAGE english
+        case 7: v = LanguageCode(); break;         // XC_LANGUAGE
         case 8: v = VideoFlags(); break;          // XC_VIDEO_FLAGS
         // XC_AUDIO_FLAGS. NOTE: 0x00010001 reads as mono (low word 1) with AC3 on; stereo is 0, and upstream
         // XboxXBE-Recomp reports 0 since 5f760a2. Kept until heard on the PC: XBE_AUDIO_FLAGS=0 tries it
@@ -1494,7 +1505,7 @@ KERNEL_EXPORT(24, ExQueryNonVolatileSetting, 5) {
         // the whole EEPROM image: user settings live at 0xC0 onwards
         if (type_out) W32(type_out, 3);  // REG_BINARY
         if (value && len >= 0x100) {
-            W32(value + 0xE8, 1);                     // language
+            W32(value + 0xE8, LanguageCode());        // language
             W32(value + 0xEC, VideoFlags());          // video flags
             W32(value + 0xF0, AudioFlags());          // audio flags
             W32(value + 0x58, 0x00400100);            // factory video standard

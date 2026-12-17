@@ -619,6 +619,17 @@ int main(int argc, char** argv) {
     }
     ReadDesktop();
     ApplyDisplay();
+    // X11: when its connection to the display server breaks (the server went away), Xlib ends the program with
+    // exit(), which takes the program's data apart under the game's threads: they crashed in whatever they touched
+    // next. Ended at once instead. Wayland's SDL code reports a quit event, which the loop below takes.
+    if (void* x11 = dlopen("libX11.so.6", RTLD_NOW | RTLD_NOLOAD)) {
+        using Handler = int (*)(void*);
+        if (auto set = reinterpret_cast<Handler (*)(Handler)>(dlsym(x11, "XSetIOErrorHandler")))
+            set([](void*) -> int {
+                LOGE("display: the connection to the X server was lost, closing");
+                std::_Exit(1);
+            });
+    }
     SDL_ShowWindow(g_window);
     SDL_RaiseWindow(g_window);
     SDL_SyncWindow(g_window);
