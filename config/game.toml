@@ -11,6 +11,10 @@ code_sections = [".text", "D3D", "XONLINE", "XNET", "BINK", "BINK32", "BINK32A",
 
 # extra entry points
 [functions]
+# an update callback the game stores into a table as it starts (0x1D327: mov [0x44A7C4], 0x5A390) and calls through
+# it at 0x1DA1D; the analysis did not take the stored address for a function, and the call stopped the game ("indirect
+# call to 0005A390 has no recompiled function", in a level, 19 Dec 2026). The only stored address it missed.
+0x5A390 = ""
 
 # functions the host replaces or calls by name, 0 where the image has none
 [symbols]
