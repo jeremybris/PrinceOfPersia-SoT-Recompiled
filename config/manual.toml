@@ -12,4 +12,10 @@ D3DDevice_BeginPush = 0x36FF30  # XbSymbolDatabase D3DDevice_BeginPush_4
 D3DDevice_BeginPushBuffer = 0x376E00  # XbSymbolDatabase; (push buffer), the game's 0xD6F12 records into the one it creates
 D3DDevice_EndPushBuffer = 0x376E70  # XbSymbolDatabase
 D3DDevice_UpdateOverlay = 0x378E90  # XbSymbolDatabase; (surface, src rect, dst rect, colour key on, colour key)
+# the visibility tests the game hides light glows behind walls with (0xCE3BF reads two results and takes their ratio).
+# XbSymbolDatabase finds all three, but the 5558 signature list has no entry for them and make_config.py dropped them:
+# the game's own copies ran, no test was ever counted and every glow showed through walls (20 Dec 2026)
+D3DDevice_BeginVisibilityTest = 0x36AEA0  # XbSymbolDatabase
+D3DDevice_EndVisibilityTest = 0x36AF40  # XbSymbolDatabase; (index)
+D3DDevice_GetVisibilityTestResult = 0x369FE0  # XbSymbolDatabase; (index, pixels out, time out)
 XOnlineGetUsers = 0x37DE56  # XONLINE thunk; UIX start-up 0x33ACA3 calls it with (users, count)
