@@ -161,6 +161,18 @@
       "defaults": { "graphics/soft_focus": "true" }
     },
     {
+      "id": "hud_opacity", "label": "HUD opacity", "group": "Graphics",
+      "help": "How solid the health bar, sand tanks and power tanks are drawn. 100% is as the console drew them. The game's own menu (F10) sets any value in between.",
+      "choices": [
+        { "label": "100%", "set": { "graphics/hud_opacity": "100" } },
+        { "label": "75%", "set": { "graphics/hud_opacity": "75" } },
+        { "label": "50%", "set": { "graphics/hud_opacity": "50" } },
+        { "label": "25%", "set": { "graphics/hud_opacity": "25" } },
+        { "label": "Hidden", "set": { "graphics/hud_opacity": "0" } }
+      ],
+      "defaults": { "graphics/hud_opacity": "100" }
+    },
+    {
       "id": "console_contrast", "label": "Console contrast", "group": "Graphics",
       "help": "The console darkened the picture's shadows on its way to the television. On is as the console showed it, with deep shadows that can hide dark things. Off is the picture as the game drew it.",
       "choices": [

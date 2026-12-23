@@ -80,6 +80,29 @@ X86_FUNC(sub_000DB740) {
 }
 
 // ---- water ripples keep the console's size at any frame rate
+// sub_0031AF50 draws an overlay group, the HUD (health, sand tanks and slots, power tanks): its first argument holds
+// the elements (+0x14, 64 of them) and the opacity they are all drawn with (+0x10, 0 to 1), which the game moves to
+// fade the HUD in and out. Every element's colour comes from sub_00318960, which multiplies by that value, the added
+// glows' brightness too; at 0 nothing is drawn. For the call it is scaled by [graphics] hud_opacity, then put back,
+// so the game's own fade goes on as it was.
+namespace pop { uint32_t g_hud_opacity = 100; }  // %, 100 the game's own
+X86_EXTERN_FUNC(__imp__sub_0031AF50);
+X86_FUNC(sub_0031AF50) {
+    const uint32_t group = R32(ctx.esp + 4), percent = pop::g_hud_opacity;
+    if (!group || percent >= 100) {
+        __imp__sub_0031AF50(ctx, base);
+        return;
+    }
+    float own;
+    std::memcpy(&own, ::kernel::HostPtr(group + 0x10), 4);
+    // the game takes 1 and above as fully opaque
+    const float scaled = std::clamp(own, 0.0f, 1.0f) * float(percent) / 100.0f;
+    std::memcpy(::kernel::HostPtr(group + 0x10), &scaled, 4);
+    LOG_FIRST(2, "pop: the HUD (group %08X) is drawn at %u%%: opacity %.2f to %.2f", group, percent, own, scaled);
+    __imp__sub_0031AF50(ctx, base);
+    std::memcpy(::kernel::HostPtr(group + 0x10), &own, 4);
+}
+
 // sub_000525A0 steps one water surface's ripples once a frame (the surface in its first argument; the step is
 // 0x7654e0 in seconds, at most 1/30). Each grid point's speed gains the pull of its neighbours times the step, its
 // height gains the speed times the step: that part follows the step. Two parts do not: the speed is multiplied by the

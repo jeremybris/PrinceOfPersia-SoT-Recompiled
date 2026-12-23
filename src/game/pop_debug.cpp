@@ -273,6 +273,7 @@ void DebugPad(int port, input::Pad& pad) {
 // POPSOT_DRAWS=<seconds>: one frame's draws that long after the first frame, runs of like draws on one line each:
 // the target and its size, the viewport, the first texture and its size, and the blend
 static int g_draws_state = 0;  // 0 waiting, 1 logging, 2 done
+static std::string Callers();
 static void LogDraw(const gpu::State& s) {
     if (g_draws_state != 1) return;
     static uint32_t last[12], run = 0;
@@ -282,6 +283,11 @@ static void LogDraw(const gpu::State& s) {
     bool tex = s.textures[0] && gpu::Describe(s.textures[0], td);
     uint32_t now[12] = {s.rt.data, w, h, uint32_t(s.viewport.w), uint32_t(s.viewport.h), tex ? td.data : 0, tex ? td.width : 0,
                         tex ? td.height : 0, s.simple[0x304 / 4], s.simple[0x344 / 4], s.simple[0x348 / 4], s.vs_handle & 1};
+    // POPSOT_DRAWS_WHO: each draw with the depth test off (the 2D) also with the functions that called it
+    static const bool who = std::getenv("POPSOT_DRAWS_WHO") != nullptr;
+    if (who && w == 640 && !s.rs[gpu::kRsZEnable])
+        LOGR("draws: 2D tex0 %08X %ux%u blend %u src %X dst %X op %X: %s", now[5], now[6], now[7], now[8], now[9], now[10],
+             s.simple[0x350 / 4], Callers().c_str());
     if (!std::memcmp(now, last, sizeof(now))) { run++; return; }
     if (run) LOGR("draws:   (and %u more like it)", run);
     run = 0;
@@ -294,14 +300,12 @@ static void LogDraw(const gpu::State& s) {
 // first texture: its vertex shader, the first two stages' states as the title's memory has them, and who called it
 static int g_who_state = 0;
 static uint32_t g_who_tex = 0;
-static void WhoDraw(const gpu::State& s) {
-    if (g_who_state != 1) return;
-    gpu::TextureDesc td{};
-    if (!s.textures[0] || !gpu::Describe(s.textures[0], td) || td.data != g_who_tex) return;
+// the functions on the way to here, the nearest first
+static std::string Callers() {
     std::string line;
 #ifdef _WIN32
-    void* stack[14] = {};
-    USHORT n = RtlCaptureStackBackTrace(1, 14, stack, nullptr);
+    void* stack[24] = {};
+    USHORT n = RtlCaptureStackBackTrace(1, 24, stack, nullptr);
     static bool sym = false;
     HANDLE proc = GetCurrentProcess();
     if (!sym) {
@@ -318,6 +322,13 @@ static void WhoDraw(const gpu::State& s) {
         line += std::string(i ? " < " : "") + (SymFromAddr(proc, DWORD64(stack[i]), &disp, si) ? si->Name : "?");
     }
 #endif
+    return line;
+}
+static void WhoDraw(const gpu::State& s) {
+    if (g_who_state != 1) return;
+    gpu::TextureDesc td{};
+    if (!s.textures[0] || !gpu::Describe(s.textures[0], td) || td.data != g_who_tex) return;
+    const std::string line = Callers();
     std::string t0, t1;
     char num[16];
     for (int i = 0; i < 32; i++) {
