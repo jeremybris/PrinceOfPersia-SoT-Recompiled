@@ -817,7 +817,10 @@ private:
         bool pso = false;
         std::string src, entry, profile;  // a shader
         PsoKey key;                       // a pipeline
-        ComPtr<ID3DBlob> vs, ps;
+        // blobs_ keeps the shaders for the backend's life. A job must not hold references of its own: a blob counts
+        // them without interlocking, and a worker letting go while the draw thread takes one frees it early.
+        ID3DBlob* vs = nullptr;
+        ID3DBlob* ps = nullptr;
     };
     struct AsyncDone {
         uint64_t hash = 0;
@@ -2450,7 +2453,7 @@ void D3D12Backend::AsyncWorker() {
             uint32_t n = FillInputLayout(j.key, el);
             D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
             desc.InputLayout = {el, n};
-            FillPipelineDesc(j.key, j.vs.Get(), j.ps.Get(), desc);
+            FillPipelineDesc(j.key, j.vs, j.ps, desc);
             if (FAILED(dev_->CreateGraphicsPipelineState(&desc, IID_PPV_ARGS(&d.state))))
                 LOGE("d3d12: pipeline creation failed");
         } else {
