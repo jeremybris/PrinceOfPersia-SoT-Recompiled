@@ -33,6 +33,8 @@ by git.
 - Recorded push buffers work: the D3D calls made between `BeginPushBuffer` and `EndPushBuffer` (material states,
   mesh draws) are kept and made again by each `RunPushBuffer`. What only the buffer's bytes would carry (fixups,
   dirty-state flushes of functions the runtime does not replace) is approximated.
+- Ropes and chains move as they do at 30 frames a second at any frame rate: the amounts their code applies once a
+  frame are set for the frames there are (`sub_0005A390` and `sub_002F3BA0` in `src/game/hooks.cpp`).
 - The three start-up movies (`ubisoft.int`, `bink.int`, `intro.int`) are skipped (`src/game/hooks.cpp`); set
   `POPSOT_INTROS=1` in the environment to play them. Other movies play as usual.
 - Language: the game takes its language from the console's, as on the Xbox, and the recomp menu's Game page sets it

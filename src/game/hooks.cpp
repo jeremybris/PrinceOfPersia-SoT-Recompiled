@@ -55,6 +55,8 @@ X86_FUNC(sub_00337A18) {
 // than 30 frames a second. Here that float is set before each call so the step is the time the last frame took:
 // a whole number of frames a second (all the game's code can express), the rounding carried to the next frame.
 // Paused or fast forward: the guest clock, so the game follows. POPSOT_FIXED_STEP=1 leaves the console's step.
+// how many frames the game draws where the console drew one: 1 at the console's pace or below it
+static float g_frames_per_console_frame = 1;
 X86_EXTERN_FUNC(__imp__sub_000DB740);
 X86_FUNC(sub_000DB740) {
     static const bool fixed = std::getenv("POPSOT_FIXED_STEP") != nullptr;
@@ -72,6 +74,7 @@ X86_FUNC(sub_000DB740) {
         const double want = smooth + carry * 0.05;
         const double rate = std::min(std::max(std::round(1.0 / want), 15.0), 1000.0);
         carry = std::min(std::max(carry + took - 1.0 / rate, -0.1), 0.1);
+        g_frames_per_console_frame = float(std::max(rate / 30, 1.0));
         const float twice = float(rate * 2);
         std::memcpy(::kernel::HostPtr(0x7654a4), &twice, 4);
         LOG_FIRST(1, "pop: the game's time step follows the frame time (first: 1/%.0f s)", rate);
@@ -134,6 +137,75 @@ X86_FUNC(sub_000525A0) {
     put(0x0C, damp);
     put(0x1C, drop);
     put(0x28, far_damp);
+}
+
+// ---- ropes and chains move as they do at the console's frame rate (after the Warrior Within port)
+// Object modifier type 0x14: links of a fixed length, moved by sub_0005A390 once a frame. The motion follows the time
+// step, but amounts in it were set for 30 frames a second:
+// - the damping (+0x20, a share of the speed) is taken off once a frame, so a swinging rope stopped too soon;
+// - the pull that keeps the end below the prince's hands straight is multiplied by the time step (0x4419E8 is its
+//   strength), and the step comes in again when the pull moves the rope: the end whipped about, hardly held;
+// - a push (sub_002F3BA0) is a force that lasts one frame, so one given once was weak when the frame was short.
+// Each is set here for the frames there are. At 30 frames a second or fewer nothing changes. The rate counts, not the
+// time step, which the game also shortens for slow motion: that stays as on the console.
+namespace {
+
+void SetFloat(uint32_t va, float v) { std::memcpy(::kernel::HostPtr(va), &v, 4); }
+
+float GetFloat(uint32_t va) {
+    float v;
+    std::memcpy(&v, ::kernel::HostPtr(va), 4);
+    return v;
+}
+
+}  // namespace
+
+X86_EXTERN_FUNC(__imp__sub_0005A390);
+X86_FUNC(sub_0005A390) {
+    constexpr uint32_t kPull = 0x4419E8;
+    const float frames = g_frames_per_console_frame;
+    const uint32_t rope = R32(R32(ctx.esp + 4) + 8);
+    if (frames <= 1 || !rope) {
+        __imp__sub_0005A390(ctx, base);
+        return;
+    }
+    const float damping = GetFloat(rope + 0x20), pull = GetFloat(kPull);
+    if (damping > 0 && damping < 1) SetFloat(rope + 0x20, 1 - std::pow(1 - damping, 1 / frames));
+    SetFloat(kPull, pull * frames);
+    LOG_FIRST(1, "pop: ropes set for %.1f frames to the console's one (damping %.3f)", frames, damping);
+    __imp__sub_0005A390(ctx, base);
+    SetFloat(rope + 0x20, damping);
+    SetFloat(kPull, pull);
+}
+
+// pushes the rope of the object in eax by the vector at [esp+4], changed for the call and put back
+X86_EXTERN_FUNC(__imp__sub_002F3BA0);
+X86_FUNC(sub_002F3BA0) {
+    const float frames = g_frames_per_console_frame;
+    const uint32_t from = R32(ctx.esp), push = R32(ctx.esp + 4);
+    float was[3], now[3];
+    std::memcpy(was, ::kernel::HostPtr(push), sizeof(was));
+    std::memcpy(now, was, sizeof(now));
+    if (from == 0x1CEA4A || from == 0x1CEB39) {
+        // given once, as the prince starts to sway the rope
+        for (float& v : now) v *= frames;
+    } else if (from == 0x1CE875) {
+        // given every frame while he hangs on it, in a random direction the game changes every 11 frames: the
+        // direction is kept for the time 11 frames took on the console
+        static float held[3];
+        static float left = 0;  // console frames
+        if (left <= 0) {
+            std::memcpy(held, was, sizeof(held));
+            left += 11;
+        }
+        left -= 1 / frames;
+        if (frames > 1) std::memcpy(now, held, sizeof(now));
+    }
+    // The others stay: 0x1CE954 pushes on every frame of the swing's animation, so its push already follows the time,
+    // and the game's scripts (0x2F3C4E) may do either.
+    std::memcpy(::kernel::HostPtr(push), now, sizeof(now));
+    __imp__sub_002F3BA0(ctx, base);
+    std::memcpy(::kernel::HostPtr(push), was, sizeof(was));
 }
 
 // ---- start-up movies skipped
