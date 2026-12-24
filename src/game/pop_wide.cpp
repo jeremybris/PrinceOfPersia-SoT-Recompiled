@@ -92,7 +92,12 @@ void WideInit() {
     gpu::g_program_extent = Flat;
     gpu::g_program_widen_lookups = true;  // water reads the scene behind it by screen position
     gpu::g_movie_shape = gpu::kMovie43;  // the films fill their 4:3 frame: "fit" shows all of it, with bars at the sides
-    app::g_min_frame_aspect = 1.5f;  // a 16:10 or 3:2 screen is filled: the view is widened by the frame's own shape
+    // every screen from 3:2 to 32:9 is filled: the view is widened by the frame's own shape
+    app::g_min_frame_aspect = 1.5f;
+    app::g_max_frame_aspect = 32.0f / 9.0f;
+    // the picture is drawn at the screen's own width: at 4:3's, three quarters of a 16:9 screen's, it was stretched
+    // sideways and came out softer. POPSOT_NARROW_TARGETS=1 (testing) draws it so.
+    gpu::g_wide_targets = !std::getenv("POPSOT_NARROW_TARGETS");
 }
 }  // namespace pop
 

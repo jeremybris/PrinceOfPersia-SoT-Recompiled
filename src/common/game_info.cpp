@@ -3,6 +3,7 @@
 #include <system_error>
 
 #include "app/app.h"
+#include "extras.h"
 #include "xdk/d3d8.h"
 
 namespace pop {
@@ -41,6 +42,13 @@ void Init() {
 }
 }
 
+namespace pop {
+static void Pad(int port, input::Pad& pad) {
+    DebugPad(port, pad);
+    extras::Pad(port, pad);
+}
+}
+
 // what the runtime asks of the game; strings must be set, hooks may stay null
 const app::GameInfo app::kGame = {
     .title = L"Prince of Persia: The Sands of Time",              // window and splash
@@ -65,6 +73,28 @@ const app::GameInfo app::kGame = {
                  "How solid the health bar, sand tanks and power tanks are drawn, in %. 100: as the console drew them. "
                  "Lower: see-through. 0: hidden.",
                  nullptr, &pop::g_hud_opacity, nullptr, 0, 100},
+                {"graphics", "hud_layout", cfg::Type::Choice, "HUD position",
+                 "Where the health bar and the sand and power tanks are on a wide screen.\nScreen edges: in the "
+                 "corners of the picture.\nCentre: where a 4:3 television had them, nearer the middle.",
+                 nullptr, &extras::g_hud_place, nullptr, 0, 0, {"edges", "centre"}, nullptr, nullptr,
+                 {"Screen edges", "Centre"}},
+                {"graphics", "hud_size", cfg::Type::Int, "HUD size",
+                 "How large the health bar, sand tanks and power tanks are drawn, in %. 100: as on the console.",
+                 nullptr, &extras::g_hud_size, nullptr, extras::kHudMin, extras::kHudMax},
+                {"graphics", "field_of_view", cfg::Type::Int, "Field of view",
+                 "How much the camera takes in, in %. 100: as on the console. Higher shows more around the prince, "
+                 "lower brings the picture closer. It also applies to scenes played by the game itself.",
+                 nullptr, &extras::g_fov, nullptr, extras::kFovMin, extras::kFovMax},
+                {"input", "camera_speed_x", cfg::Type::Int, "Camera speed left/right",
+                 "How fast the camera stick turns the camera sideways, in %. 100: as on the console.",
+                 nullptr, &extras::g_speed_x, nullptr, extras::kSpeedMin, extras::kSpeedMax},
+                {"input", "camera_speed_y", cfg::Type::Int, "Camera speed up/down",
+                 "The same for looking up and down.",
+                 nullptr, &extras::g_speed_y, nullptr, extras::kSpeedMin, extras::kSpeedMax},
+                {"game", "hold_to_skip", cfg::Type::Bool, "Hold to skip films",
+                 "On: a film is skipped by holding A, B or Start for a moment, so a stray press does not lose it, "
+                 "and films the console made you watch can be skipped too. Off: as on the console.",
+                 &extras::g_hold_to_skip},
                 {"graphics", "console_contrast", cfg::Type::Bool, "Console contrast",
                  "The console darkened the picture's shadows on its way to the television. On: as the console showed "
                  "it, with deep shadows that can hide dark things, such as fallen soldiers. Off: the picture as the "
@@ -77,8 +107,11 @@ const app::GameInfo app::kGame = {
     .window = nullptr,                    // the game window is up
     .message = nullptr,                   // window messages first; true takes one
     .ui = pop::Ui,                         // the note that F10 / Back + Start open the recomp settings
-    .pad = pop::DebugPad,                    // changes a polled pad
+    .pad = pop::Pad,                    // changes a polled pad
     .rumble = nullptr,                    // changes a rumble before it is set
-    .live_settings = {"graphics.bloom", "graphics.soft_focus", "graphics.hud_opacity", "graphics.console_contrast"},  // the game's settings the menu changes while playing
+    .camera_invert = true,                 // the camera stick reversed, on request
+    .live_settings = {"graphics.bloom", "graphics.soft_focus", "graphics.hud_opacity", "graphics.hud_layout", "graphics.hud_size",
+                      "graphics.field_of_view", "input.camera_speed_x", "input.camera_speed_y", "input.invert_camera_y",
+                      "input.invert_camera_x", "game.hold_to_skip", "graphics.console_contrast"},  // the game's settings the menu changes while playing
     .languages = 1u << 1 | 1u << 4 | 1u << 5,  // the USA disc has English, French and Spanish (console languages 1, 4, 5)
 };

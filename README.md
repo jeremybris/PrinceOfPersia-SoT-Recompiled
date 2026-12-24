@@ -49,14 +49,21 @@ by git.
   the next start; HDR too, `[graphics] hdr`, for a screen with Windows HDR on, with sliders for paper white,
    `hdr_paper_white`, 80 to 500 nits, and peak brightness, `hdr_peak`, 0 the screen's own, both at once) bloom (`[graphics] bloom`: Off, the default, leaves out the game's bloom draws; Original keeps its targets at the console's sizes, 320x240 down to 10x7; High and Very High make them twice and four times that; `src/game/pop_bloom.cpp`), soft focus (`[graphics] soft_focus`, on; off leaves out the blurred copy of the picture the game lays over itself), HUD opacity (`[graphics] hud_opacity`, 0 to 100 %, 100 the game's own; `sub_0031AF50` in `src/game/hooks.cpp`), background shader compiling (`[graphics] async_shaders`, on: a shader or pipeline a 3D draw first needs is made on background threads and what it draws appears a few frames late, instead of the frame freezing; Direct3D 12 only) and V-Sync, a frame rate cap (Off, 30 to 240 fps; `[display] fps_cap`. On the console the game draws 30 frames a second
    and steps its world by a fixed 1/30 s each; here the step is the time the last frame took, hook `sub_000DB740`
-   in `src/game/hooks.cpp`, so it plays at the right speed at any rate), render resolution, anti-aliasing, upscaling and the rest at once. Widescreen sets the
-  console's widescreen flag, which the game honours itself: the 3D view is wider, its 2D (logo, menus, HUD) is
-  stretched as on a widescreen TV. The game's own main menu has a "Quit Game" row and its pause menu a "Quit to Desktop" row
+   in `src/game/hooks.cpp`, so it plays at the right speed at any rate), render resolution, anti-aliasing, upscaling and the rest at once. Widescreen draws
+  the picture in the screen's own shape, 16:9 to 32:9: the height is what a 4:3 television shows and the sides gain
+  what there is room for (`src/game/pop_wide.cpp`), with the render targets as wide as the picture. The game's own main menu has a "Quit Game" row and its pause menu a "Quit to Desktop" row
    (below its own Quit, which goes to the main menu); both close the game at once, without asking. Test runs can
    press controller buttons and take screenshots with the window in the background: `POPSOT_PAD` and `POPSOT_SHOT`
    in `src/game/pop_debug.cpp`. The game's own Options list has a fifth row, "Recomp", that opens
   this menu (`src/game/pop_menu.cpp`: a copy of the Controller row, linked into the list's up and down order).
   It is added to the Options list reached from the main menu; the pause menu's Options in a level is untested.
+- Camera and HUD settings (`src/common/extras.cpp`): field of view (`[graphics] field_of_view`, 80 to 140 %), camera
+  speed (`[input] camera_speed_x`, `camera_speed_y`, 20 to 200 %) and inversion, HUD position (`[graphics] hud_layout`,
+  `edges` or `centre`: the corners of a wide picture, or where a 4:3 television has it) and size (`hud_size`, 50 to
+  150 %).
+- Films are skipped by holding A, B or Start for a moment, also those the console made you watch, with a ring that
+  shows how long (`[game] hold_to_skip`; off: a press, as on the console). Scenes the game plays with its own graphics
+  are not films and are not affected.
 - Xbox Live is answered as "no accounts".
 - 81 XDK functions are not located (`tools/make_config.py` lists them); most are not linked into the game.
 - Not tried yet: creating a profile, gameplay, saves, sound quality, the two bonus games (`POP1`, `POP2`).

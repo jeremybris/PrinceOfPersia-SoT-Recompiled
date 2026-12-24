@@ -4,6 +4,7 @@
 #include <unordered_set>
 
 #include "xdk/hle.h"
+#include "xdk/movie_end.h"
 
 using namespace kernel;
 
@@ -52,6 +53,14 @@ X86_FUNC(GUEST(BinkNextFrame)) {
             ctx.esp += 8;
             return;
         }
+    }
+    // a film the player skipped (movie_end.h): stepped to its last frame, so the title ends it as if it was watched
+    static thread_local bool ending = false;
+    if (bink && bink::g_end_film && !ending) {
+        ending = true;
+        // 0x08 frames, 0x0C the frame shown
+        while (R32(bink + 0x0C) + 2 < R32(bink + 0x08)) CallGuest(ctx, SYM(BinkNextFrame), {bink});
+        ending = false;
     }
     GUEST_ORIG(BinkNextFrame)(ctx, base);
 }

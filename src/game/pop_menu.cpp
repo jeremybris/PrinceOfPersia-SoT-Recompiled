@@ -28,6 +28,7 @@
 #include <initializer_list>
 #include <vector>
 
+#include "../common/extras.h"
 #include "app/app.h"
 #include "core/log.h"
 #include "imgui.h"
@@ -304,6 +305,7 @@ void DebugFrame();  // pop_debug.cpp
 // A note for the first seconds of each run: the keys that open the settings menu from anywhere.
 void Ui(double) {
     DebugFrame();
+    extras::DrawPrompt();
     using clock = std::chrono::steady_clock;
     static const clock::time_point first = clock::now();
     constexpr float kShown = 9.0f, kFade = 1.5f;  // seconds

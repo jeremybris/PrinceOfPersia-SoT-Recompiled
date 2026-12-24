@@ -8,6 +8,7 @@
 #include <cstring>
 #include <initializer_list>
 
+#include "../common/extras.h"
 #include "core/log.h"
 #include "kernel/kernel.h"
 #include "kernel/memory.h"
@@ -92,8 +93,10 @@ namespace pop { uint32_t g_hud_opacity = 100; }  // %, 100 the game's own
 X86_EXTERN_FUNC(__imp__sub_0031AF50);
 X86_FUNC(sub_0031AF50) {
     const uint32_t group = R32(ctx.esp + 4), percent = pop::g_hud_opacity;
+    static const bool original = std::getenv("POPSOT_HUD_ORIGINAL") != nullptr;  // testing: the game's own drawing
+    auto draw = [&] { original || !group ? __imp__sub_0031AF50(ctx, base) : extras::DrawHud(ctx, 0x318350); };
     if (!group || percent >= 100) {
-        __imp__sub_0031AF50(ctx, base);
+        draw();
         return;
     }
     float own;
@@ -102,7 +105,7 @@ X86_FUNC(sub_0031AF50) {
     const float scaled = std::clamp(own, 0.0f, 1.0f) * float(percent) / 100.0f;
     std::memcpy(::kernel::HostPtr(group + 0x10), &scaled, 4);
     LOG_FIRST(2, "pop: the HUD (group %08X) is drawn at %u%%: opacity %.2f to %.2f", group, percent, own, scaled);
-    __imp__sub_0031AF50(ctx, base);
+    draw();
     std::memcpy(::kernel::HostPtr(group + 0x10), &own, 4);
 }
 
@@ -222,6 +225,12 @@ X86_FUNC(sub_000DC5A0) {
         ::kernel::Return(ctx, 1, 0);
         return;
     }
+    // the film loop's two questions, A and Start: a button held, not a touch (src/common/extras.cpp)
+    const uint32_t asked_from = R32(ctx.esp);
+    if (extras::g_hold_to_skip && (asked_from == 0x2F5E4 || asked_from == 0x2F5F8)) {
+        ::kernel::Return(ctx, extras::SkipAnswer() ? 1 : 0, 0);
+        return;
+    }
     __imp__sub_000DC5A0(ctx, base);
 }
 
@@ -249,6 +258,28 @@ X86_FUNC(sub_0002F540) {
         std::memcpy(::kernel::HostPtr(0x758594), &began, 4);
         t_skip_movie = true;
     }
+    extras::MovieFrame();
     __imp__sub_0002F540(ctx, base);
     t_skip_movie = false;
 }
+
+// ---- the features shared by the three ports (src/common/extras.h)
+namespace pop {
+extern bool g_wide;  // pop_wide.cpp
+float Wider();
+}
+namespace extras {
+const Game kGame = {
+    .view = 0x758E34, .cam = 0xD0, .held = 0x758C9C, .playing = 0x758538, .loop = 0,
+    .slots = 64, .centred = nullptr, .stretched = true, .edge = 0, .margin = 0,
+};
+float Wider() { return pop::g_wide ? pop::Wider() : 1.0f; }
+}  // namespace extras
+
+// sub_0002F780 sets a view up for drawing: the camera at edi is copied into the view, then its projection is set.
+X86_EXTERN_FUNC(__imp__sub_0002F780);
+X86_FUNC(sub_0002F780) { extras::SetUpView(ctx, base, ctx.edi, __imp__sub_0002F780); }
+
+// a stick as the scripts read it, -1 to 1 across and up, to [eax]
+X86_EXTERN_FUNC(__imp__sub_000DBDE0);
+X86_FUNC(sub_000DBDE0) { extras::StickValue(ctx, base, ctx.eax, 0x470FC4, __imp__sub_000DBDE0); }
