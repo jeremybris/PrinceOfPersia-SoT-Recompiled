@@ -15,7 +15,7 @@ SDK="$(cat "$OUT/sdk_dir.txt")"
 rm -rf "$OUT/release" "$NAME.tar.gz"
 mkdir -p "$OUT/release/assets"
 cp "$OUT/$GAME_EXE" recomplauncher.json README.md "$SDK/THIRD_PARTY.txt" "$OUT/release/"
-for seed in shaders.seed "$OUT/shaders.seed"; do
+for seed in seed/shaders.seed shaders.seed "$OUT/shaders.seed"; do
     [ -f "$seed" ] && cp "$seed" "$OUT/release/" && break
 done
 # the debugging tables stay out of the archive: the program's own crash log needs none of them

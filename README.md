@@ -11,7 +11,7 @@ signatures and [XbSymbolDatabase](https://github.com/Cxbx-Reloaded/XbSymbolDatab
 with `default.xbe`. Put it in the `assets` folder beside `POPSoT.exe` (`POPSoT` on Linux), or pass it with
 `--game <path>`.
 [RecompLauncher](https://recomplauncher.com) sets it up from `recomplauncher.json`, which every release zip carries
-(`release.bat <version>` packs it). Settings, saves, logs, screenshots and the shader cache are kept beside the exe;
+(`release.bat <version>` packs it, with the `seed` folder's shaders and pipelines, recorded from a played game and made ready at the first start). Settings, saves, logs, screenshots and the shader cache are kept beside the exe;
 `--data <folder>`, or `RECOMPLAUNCHER_DATA` in the environment, moves all of them to one folder.
 
 No game files are in this project. `assets/`, `generated/` and `analysis/` are made from your own disc and are ignored
