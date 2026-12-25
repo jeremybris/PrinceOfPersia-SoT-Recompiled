@@ -10,6 +10,7 @@
 #include <cstring>
 #include <windows.h>
 #include <dbghelp.h>
+#include <objbase.h>
 #include <shellapi.h>
 #include <timeapi.h>
 
@@ -492,6 +493,15 @@ const CommandLine& Args() {
 
 int Instance() { return Args().instance; }
 
+void OpenFolder(const std::filesystem::path& folder) {
+    LOGR("opening the folder %ls", folder.c_str());
+    std::thread([folder] {   // the shell may run messages while it works: not on the renderer's thread
+        const bool com = SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE));
+        const auto r = reinterpret_cast<intptr_t>(ShellExecuteW(nullptr, L"open", folder.c_str(), nullptr, nullptr, SW_SHOWNORMAL));
+        if (r <= 32) LOGW("the folder could not be opened (%d)", int(r));
+        if (com) CoUninitialize();
+    }).detach();
+}
 std::filesystem::path TextureDir() { return Args().textures.empty() ? ExeDir() / "textures" : Args().textures; }
 
 std::filesystem::path LogFolder() { return Args().log.empty() ? ExeDir() / "logs" : Args().log.parent_path(); }

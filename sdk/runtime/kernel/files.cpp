@@ -104,6 +104,7 @@ struct File : Object {
     FILE* fp = nullptr;
     const Disc::Entry* entry = nullptr;  // on the disc image instead of a host path
     FileData mem;                        // served from memory (SetFileProvider)
+    std::shared_ptr<const FileOverlay> over;  // some of its bytes replaced (SetFileOverlay)
     bool dir = false;
     uint64_t pos = 0;
     std::vector<fs::directory_entry> entries;
@@ -142,6 +143,11 @@ void FillNetworkInfo(uint32_t out, uint64_t t, uint64_t size, bool dir) {
     W64(out + 0x20, (size + 0xFFF) & ~0xFFFull);
     W64(out + 0x28, size);
     W32(out + 0x30, dir ? 0x10 : 0x80);  // FILE_ATTRIBUTE_DIRECTORY or NORMAL
+}
+
+void SetNetworkSize(uint32_t out, uint64_t size) {
+    W64(out + 0x20, (size + 0xFFF) & ~0xFFFull);
+    W64(out + 0x28, size);
 }
 
 void FillNetworkInfo(uint32_t out, const fs::path& p) {
@@ -368,6 +374,28 @@ FileData Provided(const std::string& name, uint32_t root) {
     return g_provider(lower);
 }
 
+std::shared_ptr<const FileOverlay> (*g_overlay)(const std::string&) = nullptr;
+std::shared_ptr<const FileOverlay> OverlayFor(const std::string& name, uint32_t root) {
+    if (!g_overlay) return nullptr;
+    std::string lower = name;
+    if (root)
+        if (auto f = FileFromHandle(root)) lower = f->xbox + "\\" + name;
+    for (char& ch : lower) ch = char(std::tolower(uint8_t(ch)));
+    return g_overlay(lower);
+}
+// done bytes were read at pos of the asked ones: the replaced ones put over them; returns the bytes there are now
+size_t Overlaid(const FileOverlay& over, uint64_t pos, uint8_t* out, size_t done, size_t asked) {
+    const size_t n = pos < over.size ? size_t(std::min<uint64_t>(asked, over.size - pos)) : 0;
+    if (n > done) std::memset(out + done, 0, n - done);
+    auto it = over.pieces.upper_bound(pos);
+    if (it != over.pieces.begin()) --it;
+    for (; it != over.pieces.end() && it->first < pos + n; ++it) {
+        const uint64_t from = std::max(pos, it->first), to = std::min<uint64_t>(pos + n, it->first + it->second.size());
+        if (from < to) std::memcpy(out + (from - pos), it->second.data() + (from - it->first), size_t(to - from));
+    }
+    return n;
+}
+
 // a file from memory: opened as it is (FILE_OPEN, FILE_OPEN_IF), read only
 uint32_t OpenInMemory(FileData data, const std::string& name, uint32_t handle_out, uint32_t iosb, uint32_t options) {
     auto f = std::make_shared<File>();
@@ -384,7 +412,7 @@ uint32_t OpenInMemory(FileData data, const std::string& name, uint32_t handle_ou
 
 // the disc image is read only: nothing on it is created, replaced or written
 uint32_t OpenOnDisc(const Disc::Entry* e, const std::string& name, uint32_t handle_out, uint32_t iosb, uint32_t disposition,
-                    uint32_t options) {
+                    uint32_t options, std::shared_ptr<const FileOverlay> over) {
     if (!e && (disposition == 1 || disposition == 4)) {  // FILE_OPEN or FILE_OVERWRITE need an existing file
         Missing(name);
         IoStatus(iosb, kObjectNameNotFound, 5);
@@ -401,6 +429,7 @@ uint32_t OpenOnDisc(const Disc::Entry* e, const std::string& name, uint32_t hand
     auto f = std::make_shared<File>();
     f->xbox = Normalize(name);
     f->entry = e;
+    if (!e->dir) f->over = std::move(over);
     f->dir = e->dir;
     f->async = !(options & 0x30);
     W32(handle_out, NewHandle(f));
@@ -416,6 +445,33 @@ uint32_t OpenOnDisc(const Disc::Entry* e, const std::string& name, uint32_t hand
 std::string ResolvePath(const std::string& xbox_path, uint32_t root_handle) { return Resolve(xbox_path, root_handle).host; }
 
 void SetFileProvider(FileData (*provider)(const std::string&)) { g_provider = provider; }
+
+void SetFileOverlay(std::shared_ptr<const FileOverlay> (*overlay)(const std::string&)) { g_overlay = overlay; }
+
+uint64_t GameFileSize(const std::string& xbox_path) {
+    Target t = Resolve(xbox_path, 0);
+    if (t.disc) return t.entry && !t.entry->dir ? t.entry->size : 0;
+    std::error_code ec;
+    if (t.host.empty() || !fs::is_regular_file(t.host, ec)) return 0;
+    const uint64_t size = fs::file_size(t.host, ec);
+    return ec ? 0 : size;
+}
+
+uint32_t ReadGameFileAt(const std::string& xbox_path, uint64_t pos, void* out, uint32_t size) {
+    Target t = Resolve(xbox_path, 0);
+    if (t.disc) return t.entry && !t.entry->dir ? uint32_t(MountedDisc()->Read(*t.entry, pos, out, size)) : 0;
+    // kept open by the thread: a caller reads many pieces of the same file
+    thread_local std::string opened;
+    thread_local std::ifstream f;
+    if (opened != t.host) {
+        f = std::ifstream(t.host, std::ios::binary);
+        opened = t.host;
+    }
+    f.clear();
+    if (!f.seekg(std::streamoff(pos))) return 0;
+    f.read(static_cast<char*>(out), size);
+    return uint32_t(f.gcount());
+}
 
 bool ReadGameFile(const std::string& xbox_path, std::vector<uint8_t>& out) {
     Target t = Resolve(xbox_path, 0);
@@ -451,7 +507,7 @@ KERNEL_EXPORT(190, NtCreateFile, 9) {
     if (disposition == 1 || disposition == 3)
         if (FileData m = Provided(name, root)) return OpenInMemory(std::move(m), name, handle_out, iosb, options);
     Target t = Resolve(name, root);
-    if (t.disc) return OpenOnDisc(t.entry, name, handle_out, iosb, disposition, options);
+    if (t.disc) return OpenOnDisc(t.entry, name, handle_out, iosb, disposition, options, OverlayFor(name, root));
     const std::string& host = t.host;
     if (host.empty()) {
         LOGW("NtCreateFile: no mapping for %s", name.c_str());
@@ -541,6 +597,7 @@ KERNEL_EXPORT(190, NtCreateFile, 9) {
     f->host = host;
     f->xbox = Normalize(name);
     f->fp = fp;
+    if (disposition == 1 || disposition == 3) f->over = OverlayFor(name, root);
     f->delete_on_close = options & 0x1000;  // FILE_DELETE_ON_CLOSE
     f->async = !(options & 0x30);  // FILE_SYNCHRONOUS_IO_ALERT / _NONALERT
     W32(handle_out, NewHandle(f));
@@ -562,7 +619,7 @@ KERNEL_EXPORT(202, NtOpenFile, 6) {
     }
     if (FileData m = Provided(name, root)) return OpenInMemory(std::move(m), name, handle_out, iosb, options);
     Target t = Resolve(name, root);
-    if (t.disc) return OpenOnDisc(t.entry, name, handle_out, iosb, 1, options);
+    if (t.disc) return OpenOnDisc(t.entry, name, handle_out, iosb, 1, options, OverlayFor(name, root));
     const std::string& host = t.host;
     std::error_code ec;
     if (host.empty() || !fs::exists(host, ec)) {
@@ -578,6 +635,7 @@ KERNEL_EXPORT(202, NtOpenFile, 6) {
         f->fp = std::fopen(host.c_str(), "r+b");
         if (!f->fp) f->fp = std::fopen(host.c_str(), "rb");
         if (!f->fp) return kAccessDenied;
+        f->over = OverlayFor(name, root);
     }
     f->async = !(options & 0x30);
     W32(handle_out, NewHandle(f));
@@ -610,7 +668,7 @@ static uint32_t Transfer(const Args& a, bool write, uint32_t pages, uint32_t* go
     uint32_t h = a[0], event = a[1], apc = a[2], apc_ctx = a[3], iosb = a[4], buf = a[5], len = a[6], off = a[7];
     auto f = FileFromHandle(h);
     if (!f || (!f->fp && !f->entry && !f->mem)) return kInvalidHandle;
-    if (write && (f->entry || f->mem)) return kAccessDenied;
+    if (write && (f->entry || f->mem || f->over)) return kAccessDenied;
     ResetEvent(*f);
     std::lock_guard<std::mutex> lock(f->io);
     uint64_t pos = Offset(*f, off);
@@ -626,6 +684,7 @@ static uint32_t Transfer(const Args& a, bool write, uint32_t pages, uint32_t* go
         else done = f->entry ? MountedDisc()->Read(*f->entry, pos + n, HostPtr(at), chunk)
                       : write  ? std::fwrite(HostPtr(at), 1, chunk, f->fp)
                                : std::fread(HostPtr(at), 1, chunk, f->fp);
+        if (f->over) done = Overlaid(*f->over, pos + n, static_cast<uint8_t*>(HostPtr(at)), done, chunk);
         n += uint32_t(done);
         if (done < chunk) break;
     }
@@ -666,6 +725,7 @@ KERNEL_EXPORT(211, NtQueryInformationFile, 5) {
         std::fflush(f->fp);
         size = fs::file_size(f->host, ec);
     }
+    if (f->over) size = f->over->size;
     std::memset(HostPtr(out), 0, len);
     switch (cls) {
         case 4: {  // FileBasicInformation
@@ -702,6 +762,7 @@ KERNEL_EXPORT(211, NtQueryInformationFile, 5) {
             if (f->mem) FillNetworkInfo(out, kMemoryFileTime, size, false);
             else if (f->entry) FillNetworkInfo(out, *f->entry);
             else FillNetworkInfo(out, f->host);
+            if (f->over) SetNetworkSize(out, size);
             IoStatus(iosb, kSuccess, 0x38);
             return kSuccess;
         case 22:  // FileModeInformation
@@ -875,6 +936,7 @@ KERNEL_EXPORT(210, NtQueryFullAttributesFile, 2) {
     }
     if (t.disc) FillNetworkInfo(a[1], *t.entry);
     else FillNetworkInfo(a[1], t.host);
+    if (auto over = OverlayFor(name, R32(a[0]))) SetNetworkSize(a[1], over->size);
     return kSuccess;
 }
 

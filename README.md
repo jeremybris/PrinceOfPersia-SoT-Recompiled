@@ -64,6 +64,14 @@ by git.
 - Films are skipped by holding A, B or Start for a moment, also those the console made you watch, with a ring that
   shows how long (`[game] hold_to_skip`; off: a press, as on the console). Scenes the game plays with its own graphics
   are not films and are not affected.
+- Mods: the recomp menu's Mods page lists the mods in the `mods` folder beside the program, turns each on or off at the
+  next start (`[mods] enabled`; all are off at first) and opens the folder. It takes the PoP Mod Manager's `.jtmod`
+  files made for The Sands of Time; those for the other games of the series are not shown. The game's own files are
+  never changed: the parts a mod replaces are put together in memory at the start (`src/common/mods.cpp`), and a script
+  a mod changes runs in the game's own interpreter instead of the version built into the program
+  (`src/game/pop_mods.cpp`). Mods that add files of their own, or change the same thing as another that is on, say so in
+  the menu and are left out. Included: "Sands of Time Essential Fixes" by Simulatte and dekamaru, from
+  [SimulattePoPMods](https://github.com/kaminoer/SimulattePoPMods) (column climbing at high frame rates).
 - Xbox Live is answered as "no accounts".
 - 81 XDK functions are not located (`tools/make_config.py` lists them); most are not linked into the game.
 - Not tried yet: creating a profile, gameplay, saves, sound quality, the two bonus games (`POP1`, `POP2`).

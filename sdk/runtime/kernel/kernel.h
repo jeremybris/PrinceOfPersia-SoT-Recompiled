@@ -6,6 +6,7 @@
 #include <cstring>
 #include <deque>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -247,6 +248,18 @@ bool ReadGameFile(const std::string& xbox_path, std::vector<uint8_t>& out);  // 
 // is opened, with its path as the game names it in lower case; null leaves the file as it is
 using FileData = std::shared_ptr<const std::vector<uint8_t>>;
 void SetFileProvider(FileData (*provider)(const std::string& xbox_path));
+
+// a game file read with some of its bytes replaced, and more after its end (a game's mods): the file itself is never
+// written. pieces: by offset, not overlapping; size: the file's as the game sees it. The game's reads only.
+struct FileOverlay {
+    uint64_t size = 0;
+    std::map<uint64_t, std::vector<uint8_t>> pieces;
+};
+// asked as each file is opened, with its name in lower case; null leaves the file as it is
+void SetFileOverlay(std::shared_ptr<const FileOverlay> (*overlay)(const std::string& xbox_path));
+// a part of a game file as it is on the disc, and the file's size (0: not there); any thread
+uint32_t ReadGameFileAt(const std::string& xbox_path, uint64_t pos, void* out, uint32_t size);
+uint64_t GameFileSize(const std::string& xbox_path);
 
 // boot
 bool Boot(std::vector<uint8_t> xbe, const std::string& xbe_name, const std::string& game_dir, const std::string& data_dir);

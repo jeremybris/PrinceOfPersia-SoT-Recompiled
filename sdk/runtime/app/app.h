@@ -278,6 +278,17 @@ using Option = cfg::Desc;  // a game setting in the settings file, described for
 // leaves it to the player: its Sharper text redraws the menus). One table, so the games' presets can't drift apart.
 std::vector<cfg::Preset> StandardPresets(bool smooth_2d = true);
 
+// a mod as the in-game menu's Mods page lists it (GameInfo::mods)
+struct ModRow {
+    std::string file, name, author, version, about;
+    std::string problem;   // why it can't be used, or isn't; empty: nothing wrong
+    bool usable = true;    // false: it can't be turned on
+    bool on = false;       // chosen, for the next start
+    bool running = false;  // the game runs with it now
+};
+// opens a folder in the computer's own file manager; any thread, returns at once
+void OpenFolder(const std::filesystem::path& folder);
+
 struct GameInfo {
     const wchar_t* title;        // window and splash
     const wchar_t* short_title;  // message boxes
@@ -363,6 +374,10 @@ struct GameInfo {
     std::string (*activity_state)() = nullptr;  // "As Gandalf", "Co-op"
     // [graphics] renderer: the Vulkan choice's name in this game (nullptr: "Vulkan")
     const char* vulkan_label = nullptr;
+    // mods: the in-game menu's Mods page, there when mods is set. All asked on the renderer's thread, a frame at a time
+    std::vector<ModRow> (*mods)() = nullptr;
+    void (*mod_set)(const std::string& file, bool on) = nullptr;
+    std::filesystem::path (*mods_folder)() = nullptr;
 };
 extern const GameInfo kGame;
 

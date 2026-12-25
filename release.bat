@@ -1,7 +1,7 @@
 @echo off
 rem usage: release.bat [version]   e.g. release.bat v0.1.0  ->  POPSoT-v0.1.0-Windows-x64.zip
 rem The zip is the portable folder: the exe, recomplauncher.json (RecompLauncher's Easy Setup and settings),
-rem an empty assets folder, README.md and the third party notices. No game files, no settings file.
+rem an empty assets folder, the mods folder, README.md and the third party notices. No game files, no settings file.
 set "GAME_EXE=POPSoT"
 set "VERSION=%~1"
 if not defined VERSION set "VERSION=dev"
@@ -22,4 +22,5 @@ rem the shader seed (seed\shaders.seed and seed\pipelines.seed): shaders and pip
 rem release, beside the exe, where a new install makes them ready at its first start
 set "SEED="
 if exist seed\shaders.seed if exist seed\pipelines.seed set "SEED=.\seed\shaders.seed .\seed\pipelines.seed"
-7z a "%ZIP%" %SEED% ".\%OUT%\%GAME_EXE%.exe" .\recomplauncher.json ".\%OUT%\release\assets" .\README.md "%SDK%\THIRD_PARTY.txt"
+rem the mods folder, for the menu's Mods page
+7z a "%ZIP%" %SEED% .\mods ".\%OUT%\%GAME_EXE%.exe" .\recomplauncher.json ".\%OUT%\release\assets" .\README.md "%SDK%\THIRD_PARTY.txt"

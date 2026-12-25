@@ -4,6 +4,7 @@
 
 #include "app/app.h"
 #include "extras.h"
+#include "mods.h"
 #include "xdk/d3d8.h"
 
 namespace pop {
@@ -39,6 +40,7 @@ void Init() {
     d3d::g_swap_blanks = e ? uint32_t(std::atoi(e)) : 0;
     BloomInit();
     WideInit();
+    mods::Init();
 }
 }
 
@@ -99,7 +101,11 @@ const app::GameInfo app::kGame = {
                  "The console darkened the picture's shadows on its way to the television. On: as the console showed "
                  "it, with deep shadows that can hide dark things, such as fallen soldiers. Off: the picture as the "
                  "game drew it.",
-                 &d3d::g_title_ramp}},
+                 &d3d::g_title_ramp},
+                {"mods", "enabled", cfg::Type::String, "Mods",
+                 "The mods that are turned on: their file names in the mods folder, with | between them. The Mods page of "
+                 "the in-game menu sets it. Takes effect when the game starts.",
+                 nullptr, nullptr, &mods::g_enabled}},
     .load = nullptr,                      // reads more from the settings file's toml::table
     .save = nullptr,                      // writes more into it
     .init = pop::Init,                   // after the settings load, before the window and boot
@@ -114,4 +120,7 @@ const app::GameInfo app::kGame = {
                       "graphics.field_of_view", "input.camera_speed_x", "input.camera_speed_y", "input.invert_camera_y",
                       "input.invert_camera_x", "game.hold_to_skip", "graphics.console_contrast"},  // the game's settings the menu changes while playing
     .languages = 1u << 1 | 1u << 4 | 1u << 5,  // the USA disc has English, French and Spanish (console languages 1, 4, 5)
+    .mods = mods::Rows,
+    .mod_set = mods::Set,
+    .mods_folder = mods::Folder,
 };

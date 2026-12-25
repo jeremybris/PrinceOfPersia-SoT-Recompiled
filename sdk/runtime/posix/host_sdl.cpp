@@ -424,6 +424,18 @@ const CommandLine& Args() {
 }
 
 int Instance() { return Args().instance; }
+void OpenFolder(const std::filesystem::path& folder) {
+    std::string url = "file://";
+    for (unsigned char c : folder.string()) {
+        char hex[4];
+        if (std::isalnum(c) || std::strchr("/-_.~", c)) url += char(c);
+        else url += (std::snprintf(hex, sizeof hex, "%%%02X", c), hex);
+    }
+    LOGR("opening the folder %s", folder.string().c_str());
+    std::thread([url] {
+        if (!SDL_OpenURL(url.c_str())) LOGW("the folder could not be opened: %s", SDL_GetError());
+    }).detach();
+}
 std::filesystem::path TextureDir() { return Args().textures.empty() ? ExeDir() / "textures" : Args().textures; }
 std::filesystem::path LogFolder() { return Args().log.empty() ? ExeDir() / "logs" : Args().log.parent_path(); }
 std::filesystem::path ScreenshotDir() { return Args().screenshots.empty() ? ExeDir() / "Screenshots" : Args().screenshots; }

@@ -527,7 +527,7 @@ void OverlayInit() {
     // XBE_MENU_OPEN=1: the menu open from the first frame (a picture of it for testing, without pressing anything)
     if (const char* e = std::getenv("XBE_MENU_OPEN"); e && *e == '1') g_open = true;
     if (const char* e = std::getenv("XBE_MENU_RESET"); e && *e == '1') g_test_reset = true;
-    if (const char* e = std::getenv("XBE_MENU_PAGE"); e && *e >= '0' && *e <= '3') g_first_page = *e - '0';
+    if (const char* e = std::getenv("XBE_MENU_PAGE"); e && *e >= '0' && *e <= '4') g_first_page = *e - '0';
     ImGuiIO& io = ImGui::GetIO();
     ImFontConfig fc;
     fc.OversampleH = 2;
@@ -635,7 +635,8 @@ void DrawOverlay(double) {
     if (kGame.title) WideCharToMultiByte(CP_UTF8, 0, kGame.title, -1, game, int(sizeof game), nullptr, nullptr);
     const float rule = look::Header(dl, L, game, "The game waits");
 
-    static const char* const kPages[4] = {"Picture", "Controls", "Game", "Achievements"};
+    constexpr int kPageCount = 5, kModsPage = 4;
+    static const char* const kPages[kPageCount] = {"Picture", "Controls", "Game", "Achievements", "Mods"};
     std::vector<cfg::Desc> list = SettingsList();
     // the picture's size after the display mode, widescreen with them: what a player looks for first
     {
@@ -645,23 +646,23 @@ void DrawOverlay(double) {
         while (at < list.size() && is(list[at], "display.mode")) at++;
         list.insert(list.begin() + ptrdiff_t(at), ResolutionDesc());
     }
-    bool has[4] = {false, Get().keyboard, false, !kGame.achievements.empty()};
+    bool has[kPageCount] = {false, Get().keyboard, false, !kGame.achievements.empty(), kGame.mods != nullptr};
     for (const cfg::Desc& d : list)
         if (IsShown(d)) has[PageOf(d)] = true;
     static int page = g_first_page;
     if (!has[page])
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < kPageCount; i++)
             if (has[i]) { page = i; break; }
     // the controller's shoulder buttons, or Page Up and Down, step through the pages there are
     static bool lb = false, rb = false;
     {
         const uint8_t sh = g_shoulders.load();
         bool l = sh & 1, r = sh & 2;
-        int step = ((l && !lb) || ImGui::IsKeyPressed(ImGuiKey_PageUp, false)) ? 3
+        int step = ((l && !lb) || ImGui::IsKeyPressed(ImGuiKey_PageUp, false)) ? kPageCount - 1
                  : ((r && !rb) || ImGui::IsKeyPressed(ImGuiKey_PageDown, false)) ? 1 : 0;
         if (step) {
             int want = page;
-            do want = (want + step) % 4;
+            do want = (want + step) % kPageCount;
             while (!has[want] && want != page);
             page = want;
         }
@@ -671,7 +672,7 @@ void DrawOverlay(double) {
     std::vector<std::string> names;
     std::vector<int> idx;
     int cur = 0;
-    for (int i = 0; i < 4; i++)
+    for (int i = 0; i < kPageCount; i++)
         if (has[i]) {
             if (i == page) cur = int(names.size());
             names.push_back(kPages[i]);
@@ -694,6 +695,10 @@ void DrawOverlay(double) {
 
     const cfg::Desc* about = nullptr;  // the setting the cursor or the mouse is on: its help on the right
     static std::string about_key;
+    std::vector<ModRow> mods;          // the Mods page's
+    const ModRow* about_mod = nullptr;
+    static std::string about_file;
+    if (page == kModsPage) mods = kGame.mods();
     ImGui::SetCursorScreenPos(ImVec2(la.x + 18 * u, la.y + 18 * u));
     ImGui::BeginChild("##rows", ImVec2(lb2.x - la.x - 36 * u, lb2.y - la.y - 36 * u), ImGuiChildFlags_NavFlattened);
     {
@@ -748,6 +753,48 @@ void DrawOverlay(double) {
                 }
                 ImGui::PopID();
             }
+        } else if (page == kModsPage) {
+            ImGuiContext* gc = ImGui::GetCurrentContext();
+            for (size_t i = 0; i < mods.size(); i++) {
+                ModRow& m = mods[i];
+                ImGui::PushID(m.file.c_str());
+                const ImVec2 a = ImGui::GetCursorScreenPos(), b(a.x + rw, a.y + row_h);
+                ImGui::SetCursorScreenPos(ImVec2(b.x - ctrl_w - 10 * u, a.y + (row_h - frame_h) * 0.5f));
+                if (!m.usable) {   // nothing to turn on: the row can still be stepped onto, to read why
+                    ImGui::InvisibleButton("##no", ImVec2(ctrl_w, frame_h), ImGuiButtonFlags_EnableNav);
+                    const char* no = "Can't be used";
+                    const ImVec2 ns = g_look.body->CalcTextSizeA(32 * u, FLT_MAX, 0, no);
+                    cl->AddText(g_look.body, 32 * u, ImVec2(b.x - ns.x - 22 * u, a.y + (row_h - ns.y) * 0.5f), look::Dim(0.8f), no);
+                } else {
+                    bool on = m.on;
+                    if (look::Toggle(L, "##v", &on, ImVec2(ctrl_w, frame_h))) {
+                        kGame.mod_set(m.file, m.on = on);
+                        g_dirty = true;
+                    }
+                }
+                const bool lit = (ImGui::IsItemFocused() && gc->NavCursorVisible) || ImGui::IsItemActive() ||
+                                 (!gc->NavCursorVisible && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId) && ImGui::IsWindowHovered() &&
+                                  ImGui::IsMouseHoveringRect(a, b));
+                if (lit) about_file = m.file;
+                if (about_file == m.file) about_mod = &m;
+                const float fs = 38 * u;
+                look::Caps(cl, L, fs, ImVec2(a.x + 22 * u, a.y + (row_h - fs) * 0.5f),
+                           about_file == m.file ? look::Text() : look::Gold(0.9f), m.name.c_str(), rw - ctrl_w - 44 * u);
+                ImGui::SetCursorScreenPos(ImVec2(a.x, b.y));
+                ImGui::Dummy(ImVec2(rw, 0));
+                ImGui::PopID();
+            }
+            if (mods.empty()) {
+                const char* none = "There are no mods for this game in the mods folder.";
+                const ImVec2 a = ImGui::GetCursorScreenPos();
+                cl->AddText(g_look.body, 34 * u, ImVec2(a.x + 22 * u, a.y + 14 * u), look::Dim(), none, nullptr, rw - 44 * u);
+                ImGui::Dummy(ImVec2(rw, row_h));
+            }
+            ImGui::Dummy(ImVec2(rw, 14 * u));
+            const ImVec2 a = ImGui::GetCursorScreenPos();
+            ImGui::SetCursorScreenPos(ImVec2(a.x + 12 * u, a.y));
+            if (look::Button(L, "Open the mods folder", ImVec2(std::min(rw - 24 * u, 560 * u), 62 * u), false)) OpenFolder(kGame.mods_folder());
+            if ((ImGui::IsItemFocused() && gc->NavCursorVisible) || ImGui::IsItemHovered()) { about_file.clear(); about_mod = nullptr; }
         } else {
             int n = 0;
             for (const cfg::Desc& d : list) {
@@ -822,6 +869,34 @@ void DrawOverlay(double) {
             y += look::Heading(dl, L, ImVec2(tx, y), "Achievements");
             dl->AddText(g_look.body, 32 * u, ImVec2(tx, y + 6 * u), look::Dim(),
                         "Deeds done in this game, and those still ahead. They are kept with your saves.", nullptr, tw);
+        } else if (page == kModsPage) {
+            auto say = [&](const std::string& s, float size, ImU32 col, float room) {
+                if (s.empty()) return;
+                float hs = size * u;
+                while (hs > 20 * u && g_look.body->CalcTextSizeA(hs, FLT_MAX, tw, s.c_str()).y > room) hs -= 1.5f * u;
+                dl->AddText(g_look.body, hs, ImVec2(tx, y), col, s.c_str(), nullptr, tw);
+                y += g_look.body->CalcTextSizeA(hs, FLT_MAX, tw, s.c_str()).y + 12 * u;
+            };
+            if (!about_mod) {
+                y += look::Heading(dl, L, ImVec2(tx, y), "Mods") + 6 * u;
+                say("Put mod files (.jtmod, as PoP Mod Manager uses) in the mods folder and they are listed here. Mods for the other "
+                    "Prince of Persia games are left out.\nYour copy of the game is never changed.", 32, look::Dim(), db.y - y - 30 * u);
+            } else {
+                const ModRow& m = *about_mod;
+                y += look::Heading(dl, L, ImVec2(tx, y), m.name.c_str(), 24, tw) + 6 * u;
+                std::string by = m.version.empty() ? "" : "Version " + m.version;
+                if (!m.author.empty()) by += (by.empty() ? "By " : ", by ") + m.author;
+                say(by, 28, look::Dim(), 80 * u);
+                say(m.about, 32, look::Text(0.9f), db.y - y - (m.problem.empty() ? 130 : 260) * u);
+                dl->AddLine(ImVec2(tx, y + 4 * u), ImVec2(tx + tw, y + 4 * u), look::Gold(0.25f), std::max(1.f, u));
+                y += 16 * u;
+                say(m.problem, 29, IM_COL32(236, 170, 110, 255), db.y - y - 90 * u);
+                if (m.usable)
+                    say(m.on == m.running ? (m.on ? "On." : "Off.")
+                        : m.on            ? (m.problem.empty() ? "Turned on the next time the game starts." : "")
+                                          : "Turned off the next time the game starts.",
+                        29, look::Dim(), db.y - y - 10 * u);
+            }
         } else if (about) {
             y += look::Heading(dl, L, ImVec2(tx, y), about->label, 24, tw);
             if (about->help && *about->help) {
