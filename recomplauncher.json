@@ -158,7 +158,7 @@
         { "label": "On", "set": { "graphics/soft_focus": "true" } },
         { "label": "Off", "set": { "graphics/soft_focus": "false" } }
       ],
-      "defaults": { "graphics/soft_focus": "true" }
+      "defaults": { "graphics/soft_focus": "false" }
     },
     {
       "id": "hud_opacity", "label": "HUD opacity", "group": "Graphics",
@@ -179,7 +179,7 @@
         { "label": "Off", "set": { "graphics/console_contrast": "false" } },
         { "label": "On", "set": { "graphics/console_contrast": "true" } }
       ],
-      "defaults": { "graphics/console_contrast": "false" }
+      "defaults": { "graphics/console_contrast": "true" }
     },
     {
       "id": "movie_display", "label": "Movie display", "group": "Graphics",

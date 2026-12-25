@@ -15,10 +15,10 @@ extern uint32_t g_hud_opacity;  // game/hooks.cpp
 void BloomInit();
 void WideInit();  // game/pop_wide.cpp
 void DebugPad(int port, input::Pad& pad);  // game/pop_debug.cpp: scripted presses for test runs, off otherwise
-// The game's gamma ramp (console contrast) is off unless the settings turn it on: it pushes dark tones down, level 16
-// to 7, which a television of the time lifted again and a monitor shows as black (the fallen soldiers of the first
-// courtyard). Set before the settings load.
-const bool kRampDefault = (d3d::g_title_ramp = false);
+// The game's gamma ramp (console contrast) is on unless the settings turn it off: it pushes dark tones down, level 16
+// to 7, as the console did; a monitor can show those as black (the fallen soldiers of the first courtyard). Set before
+// the settings load.
+const bool kRampDefault = (d3d::g_title_ramp = true);
 // The game creates its device with a presentation interval of two vertical blanks (30 frames a second on the
 // console) and steps its world by 1/30 s a frame. Here the step follows the real frame time instead (hooks.cpp,
 // sub_000DB740), so no wait is needed; POPSOT_BLANKS=2 with POPSOT_FIXED_STEP=1 is the console's pace.

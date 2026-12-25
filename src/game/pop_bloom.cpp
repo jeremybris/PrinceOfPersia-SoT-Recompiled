@@ -29,7 +29,7 @@
 
 namespace pop {
 uint32_t g_bloom = 0;  // 0 off, 1 original, 2 high, 3 very high
-bool g_soft_focus = true;
+bool g_soft_focus = false;
 
 namespace {
 std::mutex g_mu;
