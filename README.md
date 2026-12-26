@@ -65,7 +65,7 @@ by git.
   shows how long (`[game] hold_to_skip`; off: a press, as on the console). Scenes the game plays with its own graphics
   are not films and are not affected.
 - Mods: the recomp menu's Mods page lists the mods in the `mods` folder beside the program, turns each on or off at the
-  next start (`[mods] enabled`; all are off at first) and opens the folder. It takes the PoP Mod Manager's `.jtmod`
+  next start (`[mods] enabled`; at first only Essential Fixes is on) and opens the folder. It takes the PoP Mod Manager's `.jtmod`
   files made for The Sands of Time; those for the other games of the series are not shown. The game's own files are
   never changed: the parts a mod replaces are put together in memory at the start (`src/common/mods.cpp`), and a script
   a mod changes runs in the game's own interpreter instead of the version built into the program
