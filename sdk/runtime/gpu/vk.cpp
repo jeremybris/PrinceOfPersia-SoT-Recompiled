@@ -52,6 +52,7 @@
 #include "gpu/texture_pack.h"
 #include "gpu/vk_loader.h"
 #include "gpu/vk_mem.h"
+#include "gpu/warm_screen.h"
 #include "kernel/kernel.h"
 #include "kernel/memory.h"
 
@@ -530,6 +531,8 @@ private:
     void SavePipelineCache();
     std::thread warm_;
     std::atomic<bool> warm_stop_{false};
+    WarmProgress warm_progress_;
+    bool warm_frame_ = false;  // Present shows the first start's progress screen, not a frame of the game's
     std::mutex warm_mu_;
     std::unordered_map<uint64_t, VkPipeline> warm_pipes_;  // made by the warm-up, not yet taken
     std::unordered_set<uint64_t> warm_taken_;              // asked for by a draw (the warm-up skips them)
@@ -785,6 +788,14 @@ bool VkBackend::Init(uint32_t width, uint32_t height) {
     if (app::Get().texture_dump) LOGR("texture pack: dumping textures to %s", (app::TextureDir() / "dump").string().c_str());
     LOGR("vulkan: ready");
     if (app::Get().upscaler) LOGR("vulkan: the upscaler setting is ignored (FSR, DLSS and XeSS are Direct3D 12 only)");
+    VkPhysicalDeviceProperties card{};
+    vkGetPhysicalDeviceProperties(gpu_, &card);
+    char name[64];
+    std::snprintf(name, sizeof(name), "vulkan %04X:%04X %X", card.vendorID, card.deviceID, card.driverVersion);
+    warm_frame_ = true;
+    HoldForWarmUp(warm_progress_, app::ShaderCacheDir() / "vk_prepared.txt",
+                  WarmStamp({"shaders.seed", "vk_pipelines.seed"}, name), [] {}, [this] { Present({}); });
+    warm_frame_ = false;
     return true;
 }
 
@@ -3809,8 +3820,11 @@ void VkBackend::StartWarmUp() {
     if (keys.empty() && seed.empty()) return;
     LOGR("vulkan: warming up %zu pipelines from earlier runs and %zu from the seed, %zu seed shaders", own,
          keys.size() - own, seed.size());
+    warm_progress_.total = seed.size() + keys.size();
+    warm_progress_.running = true;
     warm_ = std::thread([this, keys = std::move(keys), seed = std::move(seed)]() mutable {
         WarmUp(std::move(keys), std::move(seed));
+        warm_progress_.running = false;
     });
 }
 
@@ -3828,6 +3842,7 @@ void VkBackend::WarmUp(std::vector<PipeKey> keys, std::vector<SeedShader> seed) 
             spirv::Stage st = seed[i].profile[0] == 'v' ? spirv::Stage::Vertex : spirv::Stage::Pixel;
             if (!std::filesystem::exists(SpvPath(SpvHash(seed[i].src, seed[i].entry.c_str(), st)), ec)) todo.push_back(i);
         }
+        warm_progress_.done += seed.size() - todo.size();
         std::atomic<size_t> next{0}, made{0};
         unsigned n = std::clamp(std::thread::hardware_concurrency() / 2, 1u, 4u);
         std::vector<std::thread> pool;
@@ -3836,9 +3851,11 @@ void VkBackend::WarmUp(std::vector<PipeKey> keys, std::vector<SeedShader> seed) 
                 SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
                 for (size_t i; !warm_stop_ && (i = next++) < todo.size();) {
                     const SeedShader& s = seed[todo[i]];
+                    warm_progress_.done++;
                     spirv::Stage st = s.profile[0] == 'v' ? spirv::Stage::Vertex : spirv::Stage::Pixel;
                     std::vector<uint32_t> code;
                     std::string err;
+                    WarmTestDelay();
                     if (!spirv::Compile(s.src, s.entry.c_str(), st, code, err)) continue;
                     WriteSpv(SpvHash(s.src, s.entry.c_str(), st), code);
                     made++;
@@ -3868,6 +3885,7 @@ void VkBackend::WarmUp(std::vector<PipeKey> keys, std::vector<SeedShader> seed) 
     size_t made = 0, missing = 0;
     for (const PipeKey& k : keys) {
         if (warm_stop_) break;
+        warm_progress_.done++;
         uint64_t h = Hash(&k, sizeof(k));
         {
             std::lock_guard lock(warm_mu_);
@@ -5049,10 +5067,11 @@ void VkBackend::RenderUi(VkCommandBuffer cb, uint32_t index) {
     app::posix::UiNewFrame();
 #endif
     ImGui::NewFrame();
-    if (app::kGame.ui) app::kGame.ui(fps_);
-    app::DrawOverlay(fps_);
+    if (warm_frame_) DrawWarmScreen(warm_progress_.Part());
+    else if (app::kGame.ui) app::kGame.ui(fps_);
+    if (!warm_frame_) app::DrawOverlay(fps_);
     // [display] show_fps: the frames presented a second, top right
-    if (app::Get().show_fps && fps_ > 0) {
+    if (app::Get().show_fps && fps_ > 0 && !warm_frame_) {
         const ImGuiViewport* vp = ImGui::GetMainViewport();
         float pad = std::max(8.0f, vp->Size.y / 120.0f);
         ImGui::SetNextWindowPos(ImVec2(vp->Pos.x + vp->Size.x - pad, vp->Pos.y + pad), ImGuiCond_Always, ImVec2(1, 0));
@@ -6078,12 +6097,12 @@ void VkBackend::Present(const Surface& front) {
     }
 
     if (cap_) FinishCapture(front);
-    else if (CaptureOn() && (g_capture.exchange(false) || AutoCaptureDue())) StartCapture();
+    else if (!warm_frame_ && CaptureOn() && (g_capture.exchange(false) || AutoCaptureDue())) StartCapture();
     if (ScaleChanged()) return;  // this frame's targets are gone; the next is drawn at the new size
     // the front buffer's target, made when the GPU never drew it, and what the CPU wrote into it (D4, as Direct3D 12)
-    Target* t = EnsureTarget(front, false);
+    Target* t = warm_frame_ ? nullptr : EnsureTarget(front, false);
     if (t && CpuWrote(*t)) UploadTarget(*t, front);
-    if (!t) LOG_FIRST(2, "vulkan: Present found no target for the front buffer %08X (black)", front.data);
+    if (!t && !warm_frame_) LOG_FIRST(2, "vulkan: Present found no target for the front buffer %08X (black)", front.data);
     // room in the ring and the descriptor pool for the screen's passes (and a screenshot's), as Draw makes it
     Room(8);
     UpdateGammaRamp();
@@ -6145,9 +6164,11 @@ void VkBackend::Present(const Surface& front) {
         Submit(false);
         return;
     }
-    presents_++;
-    g_backend_presents++;
-    presents_seen_ = presents_;
+    if (!warm_frame_) {
+        presents_++;
+        g_backend_presents++;
+        presents_seen_ = presents_;
+    }
     ReleaseOldTextures();
     if (t) ReadyRes(*t);  // an anti-aliased frame resolved before the screen pass reads it (S14)
     if (unsaved_ >= 64 || (unsaved_ && ::GetTickCount64() - saved_at_ > 60000)) {

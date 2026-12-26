@@ -46,6 +46,7 @@
 #include "gpu/texture_pack.h"
 #include "gpu/upscale.h"
 #include "gpu/vertex.h"
+#include "gpu/warm_screen.h"
 #include "kernel/kernel.h"
 #include "kernel/memory.h"
 
@@ -805,6 +806,10 @@ private:
     void CompileSeed(std::vector<SeedShader> seed);
     std::thread warm_;
     std::atomic<bool> warm_stop_{false};
+    WarmProgress warm_progress_;
+    std::string warm_card_;
+    bool warm_frame_ = false;  // the frame being drawn is the progress screen's
+    void ShowWarmFrame();
     std::mutex warm_mu_;
     std::unordered_map<uint64_t, ComPtr<ID3D12PipelineState>> warm_psos_;  // made ahead, not yet asked for
     std::unordered_set<uint64_t> warm_taken_;                              // asked for or made: not made again
@@ -1079,7 +1084,24 @@ bool D3D12Backend::Init(uint32_t width, uint32_t height) {
     if (app::Get().texture_replace) pack_lib_.Scan(app::TextureDir(), "dump");
     if (pack_lib_.Size()) LOGR("texture pack: %zu replacement files under %s", pack_lib_.Size(), app::TextureDir().string().c_str());
     if (app::Get().texture_dump) LOGR("texture pack: dumping textures to %s", (app::TextureDir() / "dump").string().c_str());
+    HoldForWarmUp(warm_progress_, app::ShaderCacheDir() / "prepared.txt",
+                  WarmStamp({"shaders.seed", "pipelines.seed"}, "d3d12 " + warm_card_), [] {}, [this] { ShowWarmFrame(); });
     return true;
+}
+
+// one frame of the first start's progress screen
+void D3D12Backend::ShowWarmFrame() {
+    ResizeSwap();
+    static bool shot = !std::getenv("XBE_WARM_SHOT");  // test aid: a picture of the screen, once
+    if (!shot && warm_progress_.Part() > 0.3f) shot = g_screenshot = true;
+    warm_frame_ = true;
+    DrawFrame(nullptr, swap_->GetCurrentBackBufferIndex());
+    warm_frame_ = false;
+    Submit(false);
+    swap_->Present(1, 0);
+    if (latency_wait_) WaitForSingleObjectEx(latency_wait_, 100, TRUE);
+    frame_++;
+    ResetFrame();
 }
 
 bool D3D12Backend::CreateDevice() {
@@ -1136,6 +1158,19 @@ bool D3D12Backend::CreateDevice() {
         LOGR("D3D12 driver version %u.%u.%u.%u", unsigned(umd.QuadPart >> 48), unsigned((umd.QuadPart >> 32) & 0xFFFF),
              unsigned((umd.QuadPart >> 16) & 0xFFFF), unsigned(umd.QuadPart & 0xFFFF));
     adapter_ = adapter;
+    // the card and its driver, for WarmStamp
+    std::string card = "default";
+    if (adapter) {
+        DXGI_ADAPTER_DESC1 cd{};
+        LARGE_INTEGER driver{};
+        adapter->GetDesc1(&cd);
+        adapter->CheckInterfaceSupport(__uuidof(IDXGIDevice), &driver);
+        char text[64];
+        std::snprintf(text, sizeof(text), "%04X:%04X %llX", cd.VendorId, cd.DeviceId,
+                      static_cast<unsigned long long>(driver.QuadPart));
+        card = text;
+    }
+    warm_card_ = card;
     if (!adapter_) {
         // the default adapter, for DLSS's card check
         ComPtr<IDXGIAdapter1> a0;
@@ -2863,9 +2898,12 @@ void D3D12Backend::StartWarmUp() {
     if (keys.empty() && seed.empty()) return;
     LOGR("d3d12: warming up %zu pipelines from earlier runs and %zu from the seed, %zu seed shaders", own,
          keys.size() - own, seed.size());
+    warm_progress_.total = seed.size() + keys.size();
+    warm_progress_.running = true;
     warm_ = std::thread([this, keys = std::move(keys), seed = std::move(seed)]() mutable {
         CompileSeed(std::move(seed));
         WarmUp(std::move(keys));
+        warm_progress_.running = false;
     });
 }
 
@@ -2880,6 +2918,7 @@ void D3D12Backend::CompileSeed(std::vector<SeedShader> seed) {
         uint64_t h = ShaderHash(seed[i].src, seed[i].entry.c_str(), seed[i].profile.c_str());
         if (!std::filesystem::exists(CachedShaderPath(h), ec)) todo.push_back(i);
     }
+    warm_progress_.done += seed.size() - todo.size();
     if (todo.empty()) return;
     std::atomic<size_t> next{0}, made{0};
     unsigned n = std::clamp(std::thread::hardware_concurrency() / 2, 1u, 4u);
@@ -2889,6 +2928,7 @@ void D3D12Backend::CompileSeed(std::vector<SeedShader> seed) {
             SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
             for (size_t i; !warm_stop_ && (i = next++) < todo.size();) {
                 const SeedShader& s = seed[todo[i]];
+                warm_progress_.done++;
                 ComPtr<ID3DBlob> code, err;
                 if (FAILED(D3DCompile(s.src.data(), s.src.size(), nullptr, nullptr, nullptr, s.entry.c_str(),
                                       s.profile.c_str(), D3DCOMPILE_OPTIMIZATION_LEVEL1, 0, &code, &err)))
@@ -2915,6 +2955,7 @@ void D3D12Backend::WarmUp(std::vector<PsoKey> keys) {
     size_t made = 0, missing = 0;
     for (const PsoKey& k : keys) {
         if (warm_stop_) break;
+        warm_progress_.done++;
         uint64_t h = Hash(&k, sizeof(k));
         {
             std::lock_guard<std::mutex> lock(warm_mu_);
@@ -2932,7 +2973,10 @@ void D3D12Backend::WarmUp(std::vector<PsoKey> keys) {
         d.InputLayout = {el, n};
         FillPipelineDesc(k, vs, ps, d);
         ComPtr<ID3D12PipelineState> pso;
-        if (FAILED(dev_->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(&pso)))) continue;
+        if (FAILED(dev_->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(&pso)))) {
+            warm_progress_.failed++;
+            continue;
+        }
         std::lock_guard<std::mutex> lock(warm_mu_);
         if (warm_taken_.insert(h).second) {
             warm_psos_[h] = std::move(pso);
@@ -5166,10 +5210,11 @@ void D3D12Backend::RenderUi() {
     ImGui_ImplDX12_NewFrame();
     ImGui_ImplWin32_NewFrame();
     ImGui::NewFrame();
-    if (app::kGame.ui) app::kGame.ui(fps_);
-    app::DrawOverlay(fps_);
+    if (warm_frame_) DrawWarmScreen(warm_progress_.Part());
+    else if (app::kGame.ui) app::kGame.ui(fps_);
+    if (!warm_frame_) app::DrawOverlay(fps_);
     // [display] show_fps: the frames presented a second (counted over half a second), top right
-    if (app::Get().show_fps && fps_ > 0) {
+    if (app::Get().show_fps && fps_ > 0 && !warm_frame_) {
         const ImGuiViewport* vp = ImGui::GetMainViewport();
         float pad = std::max(8.0f, vp->Size.y / 120.0f);
         ImGui::SetNextWindowPos(ImVec2(vp->Pos.x + vp->Size.x - pad, vp->Pos.y + pad), ImGuiCond_Always, ImVec2(1, 0));
