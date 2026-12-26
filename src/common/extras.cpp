@@ -242,3 +242,13 @@ void DrawHud(X86Context& ctx, uint32_t update) {
 }
 
 }  // namespace extras
+
+// [[hook]]s in config/game.toml, in place of six "add [eax], edx" of the film player. They keep count of the film's
+// bytes read ahead, from two threads: one reads the file, the game's takes the frames. The console's one processor core
+// ran each add whole; here two could overlap and one be lost. The player then took bytes that had not been read yet
+// for a frame, and its sound decoder ran past the end of them (a crash as a film was skipped, which counts thousands
+// of frames at once). The flags the add would set are not read.
+bool FilmCount(X86Context& ctx, uint8_t* base) {
+    __atomic_fetch_add(reinterpret_cast<uint32_t*>(base + ctx.eax), ctx.edx, __ATOMIC_SEQ_CST);
+    return true;
+}

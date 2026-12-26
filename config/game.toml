@@ -286,3 +286,36 @@ XPP_MemoryUnitType          = 0x410340  # xbsymdb
 # argument locations in API order for functions a link time code generated library compiled with another
 # convention: a register (eax ebx ecx edx esi edi ebp) or "stack" for the next stack slot, which the callee pops
 [abi]
+
+# by hand: the film player's counts of the bytes it has read ahead and of the room left (add [eax], edx). Its file
+# thread and the game's thread both change them, which only a console with one processor core does safely: see
+# FilmCount in src/common/extras.cpp. Four in the function that reads a frame, two in the one that reads ahead.
+[[hook]]
+at = 0x003AE5BD
+call = "FilmCount"
+on_true = 0x003AE5BF
+
+[[hook]]
+at = 0x003AE5CE
+call = "FilmCount"
+on_true = 0x003AE5D0
+
+[[hook]]
+at = 0x003AE610
+call = "FilmCount"
+on_true = 0x003AE612
+
+[[hook]]
+at = 0x003AE621
+call = "FilmCount"
+on_true = 0x003AE623
+
+[[hook]]
+at = 0x003AE8DF
+call = "FilmCount"
+on_true = 0x003AE8E1
+
+[[hook]]
+at = 0x003AE8F8
+call = "FilmCount"
+on_true = 0x003AE8FA
