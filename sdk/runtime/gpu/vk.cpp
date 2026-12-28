@@ -706,6 +706,9 @@ uint64_t TargetKey(uint32_t data, bool depth) { return uint64_t(data) << 1 | (de
 
 // ---- S15: the shader cache's SPIR-V, the pipeline list, seeds
 
+// a guest edge in host pixels, cut to a whole one (Direct3D 12's ScaledEdge: a float's error may not lose the last)
+inline int32_t ScaledEdge(float v) { return int32_t(v + 1.0f / 1024); }
+
 // a compiled shader's file, by source, entry point and stage; a new compiler or legaliser takes a new salt
 constexpr char kSpvSalt[] = "spv glslang-16.6.0 spirv-tools-legalise v1";
 uint64_t SpvHash(const std::string& src, const char* entry, spirv::Stage stage) {
@@ -4296,13 +4299,13 @@ void VkBackend::Draw(const State& s, uint32_t prim, uint32_t start, uint32_t cou
     vkCmdSetViewport(cb, 0, 1, &vp);
     // the scissor as Direct3D 12's SetViewportScissor: the guest viewport (and scissor) scaled, then truncated
     float sx = float(size->w) / float(std::max(size->gw, 1u)), sy = float(size->h) / float(std::max(size->gh, 1u));
-    int32_t x0 = int32_t(s.viewport.x * sx), y0 = int32_t(s.viewport.y * sy);
-    int32_t x1 = int32_t((s.viewport.x + s.viewport.w) * sx), y1 = int32_t((s.viewport.y + s.viewport.h) * sy);
+    int32_t x0 = ScaledEdge(s.viewport.x * sx), y0 = ScaledEdge(s.viewport.y * sy);
+    int32_t x1 = ScaledEdge((s.viewport.x + s.viewport.w) * sx), y1 = ScaledEdge((s.viewport.y + s.viewport.h) * sy);
     if (s.scissor_count) {
-        x0 = std::max(x0, int32_t(float(s.scissors[0]) * sx));
-        y0 = std::max(y0, int32_t(float(s.scissors[1]) * sy));
-        x1 = std::min(x1, int32_t(float(s.scissors[2]) * sx));
-        y1 = std::min(y1, int32_t(float(s.scissors[3]) * sy));
+        x0 = std::max(x0, ScaledEdge(float(s.scissors[0]) * sx));
+        y0 = std::max(y0, ScaledEdge(float(s.scissors[1]) * sy));
+        x1 = std::min(x1, ScaledEdge(float(s.scissors[2]) * sx));
+        y1 = std::min(y1, ScaledEdge(float(s.scissors[3]) * sy));
     }
     // moved with a 2D draw that was moved sideways for widescreen, as Direct3D 12 (#119)
     if (pa != 1.0f || pb != 0.0f) {
@@ -4438,8 +4441,8 @@ bool VkBackend::EnsureScratch(uint32_t w, uint32_t h) {
 VkRect2D VkBackend::ScaledRect(const Target& t, int32_t x0, int32_t y0, int32_t x1, int32_t y1) {
     float sx = float(t.w) / float(std::max(t.gw, 1u)), sy = float(t.h) / float(std::max(t.gh, 1u));
     // truncated, as Direct3D 12's ScaledRect: rounding gave one-pixel edge differences at fractional scales (D7)
-    auto cx = [&](int32_t v) { return std::clamp<int32_t>(int32_t(float(v) * sx), 0, int32_t(t.w)); };
-    auto cy = [&](int32_t v) { return std::clamp<int32_t>(int32_t(float(v) * sy), 0, int32_t(t.h)); };
+    auto cx = [&](int32_t v) { return std::clamp<int32_t>(ScaledEdge(float(v) * sx), 0, int32_t(t.w)); };
+    auto cy = [&](int32_t v) { return std::clamp<int32_t>(ScaledEdge(float(v) * sy), 0, int32_t(t.h)); };
     int32_t a = cx(x0), b = cy(y0), c = cx(x1), d = cy(y1);
     if (c <= a || d <= b) return {{0, 0}, {0, 0}};
     return {{a, b}, {uint32_t(c - a), uint32_t(d - b)}};

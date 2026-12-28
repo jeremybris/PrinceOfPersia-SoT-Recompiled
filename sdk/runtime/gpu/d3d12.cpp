@@ -4048,21 +4048,26 @@ void D3D12Backend::SetTextureViewsAndSamplers(const State& s, const Assembled& a
     cl_->SetGraphicsRootDescriptorTable(3, Gpu(smp_heap_.Get(), samplers, smp_inc_));
 }
 
+// a guest edge in host pixels, cut to a whole one: 480 rows at a scale of 1.05 come to 503.99997 in a float, and cut
+// as that the target's last row was never drawn (a black line below the picture). The 1/1024 is above the float's error
+// and below the smallest real fraction of a scaled edge (1/640), so an edge between two pixels stays where it was.
+inline LONG ScaledEdge(float v) { return LONG(v + 1.0f / 1024); }
+
 // viewport covers the target, the guest viewport is in the shader; scissor clips to it
 void D3D12Backend::SetViewportScissor(const State& s, uint32_t gw, uint32_t gh) {
     float W = float(bound_rt_ ? bound_rt_->w : bound_ds_->w);
     float H = float(bound_rt_ ? bound_rt_->h : bound_ds_->h);
     D3D12_VIEWPORT vp{0, 0, W, H, 0, 1};
     float sx = W / gw, sy = H / std::max(gh, 1u);  // across and down differ with g_wide_targets
-    LONG x0 = LONG(s.viewport.x * sx);
-    LONG y0 = LONG(s.viewport.y * sy);
-    LONG x1 = LONG((s.viewport.x + s.viewport.w) * sx);
-    LONG y1 = LONG((s.viewport.y + s.viewport.h) * sy);
+    LONG x0 = ScaledEdge(s.viewport.x * sx);
+    LONG y0 = ScaledEdge(s.viewport.y * sy);
+    LONG x1 = ScaledEdge((s.viewport.x + s.viewport.w) * sx);
+    LONG y1 = ScaledEdge((s.viewport.y + s.viewport.h) * sy);
     if (s.scissor_count) {
-        x0 = std::max(x0, LONG(s.scissors[0] * sx));
-        y0 = std::max(y0, LONG(s.scissors[1] * sy));
-        x1 = std::min(x1, LONG(s.scissors[2] * sx));
-        y1 = std::min(y1, LONG(s.scissors[3] * sy));
+        x0 = std::max(x0, ScaledEdge(s.scissors[0] * sx));
+        y0 = std::max(y0, ScaledEdge(s.scissors[1] * sy));
+        x1 = std::min(x1, ScaledEdge(s.scissors[2] * sx));
+        y1 = std::min(y1, ScaledEdge(s.scissors[3] * sy));
     }
     // a 2D draw moved sideways for widescreen (g_ortho_place: x' = a x + b in clip space) has its clip box moved with it,
     // or what moved out of the game's own box is cut off (#119: The Third Age's minimap, drawn inside a viewport the
@@ -4451,8 +4456,8 @@ void D3D12Backend::Draw(const State& s, uint32_t prim, uint32_t start, uint32_t 
 // a guest rect scaled to the target and clamped to it
 D3D12_RECT ScaledRect(const Target& t, int x0, int y0, int x1, int y1) {
     float sx = float(t.w) / t.gw, sy = float(t.h) / t.gh;
-    return {std::clamp<LONG>(LONG(x0 * sx), 0, t.w), std::clamp<LONG>(LONG(y0 * sy), 0, t.h),
-            std::clamp<LONG>(LONG(x1 * sx), 0, t.w), std::clamp<LONG>(LONG(y1 * sy), 0, t.h)};
+    return {std::clamp<LONG>(ScaledEdge(x0 * sx), 0, t.w), std::clamp<LONG>(ScaledEdge(y0 * sy), 0, t.h),
+            std::clamp<LONG>(ScaledEdge(x1 * sx), 0, t.w), std::clamp<LONG>(ScaledEdge(y1 * sy), 0, t.h)};
 }
 
 // rs: the rects buffer, reused across targets
