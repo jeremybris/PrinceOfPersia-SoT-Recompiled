@@ -19,4 +19,4 @@ rem an empty assets folder beside the exe, where the game (files or .iso) goes
 rd /s /q "%OUT%\release" 2>nul
 mkdir "%OUT%\release\assets"
 rem the mods folder, for the menu's Mods page
-7z a "%ZIP%" .\mods ".\%OUT%\%GAME_EXE%.exe" .\recomplauncher.json ".\%OUT%\release\assets" .\README.md "%SDK%\THIRD_PARTY.txt"
+7z a "%ZIP%" .\mods ".\%OUT%\%GAME_EXE%.exe" .\recomplauncher.json ".\%OUT%\release\assets" .\README.md .\LICENSE "%SDK%\THIRD_PARTY.txt"

@@ -114,3 +114,12 @@ build folder (`-B <short path>`), near the drive root.
 
 `tools/run.ps1` runs a timed boot test and prints the log. `src/game/hooks.cpp` has a `TRACE_FUNC` macro for tracing a
 guest function, and reports the caller when the game falls into its "damaged disc" screen.
+
+## License
+
+This port is under the [MIT license](LICENSE). It is built on
+[XboxXBE-Recomp](https://github.com/TGP482/XboxXBE-Recomp) by TGP482, also MIT.
+The SDK in `sdk/` and what it includes keep their own licenses: `sdk/LICENSE` and `sdk/THIRD_PARTY.txt`.
+
+The license does not cover the mods in `mods/`, which belong to their authors, or anything that comes from the game
+itself, which belongs to Ubisoft.

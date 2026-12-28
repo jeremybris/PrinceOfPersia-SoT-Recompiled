@@ -14,7 +14,7 @@ NAME="$GAME_EXE-$VERSION-Linux-x64"
 SDK="$(cat "$OUT/sdk_dir.txt")"
 rm -rf "$OUT/release" "$NAME.tar.gz"
 mkdir -p "$OUT/release/assets"
-cp "$OUT/$GAME_EXE" recomplauncher.json README.md "$SDK/THIRD_PARTY.txt" "$OUT/release/"
+cp "$OUT/$GAME_EXE" recomplauncher.json README.md LICENSE "$SDK/THIRD_PARTY.txt" "$OUT/release/"
 cp -r mods "$OUT/release/"  # for the menu's Mods page
 # the debugging tables stay out of the archive: the program's own crash log needs none of them
 strip --strip-debug "$OUT/release/$GAME_EXE"
