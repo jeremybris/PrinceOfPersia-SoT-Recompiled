@@ -18,5 +18,9 @@ del /q "%ZIP%" 2>nul
 rem an empty assets folder beside the exe, where the game (files or .iso) goes
 rd /s /q "%OUT%\release" 2>nul
 mkdir "%OUT%\release\assets"
+rem the shader seed (seed\shaders.seed and seed\pipelines.seed): shaders and pipelines of a game played before the
+rem release, beside the exe, where a new install makes them ready at its first start
+set "SEED="
+if exist seed\shaders.seed if exist seed\pipelines.seed set "SEED=.\seed\shaders.seed .\seed\pipelines.seed"
 rem the mods folder, for the menu's Mods page
-7z a "%ZIP%" .\mods ".\%OUT%\%GAME_EXE%.exe" .\recomplauncher.json ".\%OUT%\release\assets" .\README.md .\LICENSE "%SDK%\THIRD_PARTY.txt"
+7z a "%ZIP%" %SEED% .\mods ".\%OUT%\%GAME_EXE%.exe" .\recomplauncher.json ".\%OUT%\release\assets" .\README.md .\LICENSE "%SDK%\THIRD_PARTY.txt"
